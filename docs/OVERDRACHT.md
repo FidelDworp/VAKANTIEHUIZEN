@@ -31,7 +31,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 |---|---|---|
 | **v1.15** | **Login en beveiliging** voor port forwarding (TECHNIEK §10) | 27/11 op het Ysermonde-bord: login werkt op het eigen netwerk; test van buitenaf ter plaatse (YSERMONDE §5 stap 13) |
 | v1.16 | **Config-export** `/config.json` (zie §3b) | 28/11 in beide huizen, configbestanden in `bin/` |
-| v1.17 | **Config terugzetten** (`/settings` → Terugzetten) | code klaar 28/11, te testen |
+| v1.17 | **Config terugzetten** (`/settings` → Terugzetten) | 28/11 getest op de Sjalay (lampnaam hersteld) |
 | v1.18 | SCD41: CO2 tonen en loggen (key `H`) | na v1.17 |
 | v1.19 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.18 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
