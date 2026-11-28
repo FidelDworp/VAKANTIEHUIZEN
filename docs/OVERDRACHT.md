@@ -25,7 +25,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 **Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script v1.3b, beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (kolom C = huis, BF = reset-reden, BG = boots, BH = POST-fouten).
 
-**Gesprek afgesloten 28/11:** v1.17 in beide huizen (v1.16 Ysermonde-bord, v1.17 Sjalay getest), configbestanden in `bin/`, `docs/CONTROLLER_VERVANGEN.md` (browserflash nog niet getest met een reservebord). Dezelfde functies (config bewaren/terugzetten, netwerklessen, vervangprocedure) zitten in de ROOM-sketch v3.12/v3.13 (repo ESP32C6_ROOMS).
+**Gesprek afgesloten 28/11:** Sjalay op v1.17 (terugzetten getest), Ysermonde-bord op v1.16 (v1.17 mag erop), configbestanden in `bin/`, `docs/CONTROLLER_VERVANGEN.md` (browserflash nog niet getest met een reservebord). Dezelfde functies (config bewaren/terugzetten, netwerklessen, vervangprocedure) zitten in de ROOM-sketch v3.12/v3.13 (repo ESP32C6_ROOMS).
 
 ## 3. Planning
 
