@@ -8,6 +8,7 @@ De code is de bron van waarheid; dit is een leeswijzer. Huisspecifieke installat
 - **Toolchain:** ESP32-core 3.3.12, ESPAsyncWebServer 3.12.1 + Async TCP (Filip lokaal 3.5.0, Claude 4.0.0: beide werken), OneWireNg, Adafruit NeoPixel. Geen DHT-bibliotheek (eigen uitlezing).
 - **Eerste flash** van een nieuw bord met de kabel via de USB-C-poort **"UART"** (bootloader + partitietabel). Daarna alles via **OTA**.
 - **Seriële monitor:** 115200 baud, poort "UART". Het openen van de poort herstart het bord (reset-reden `POWERON`).
+- **Nieuw bord zonder Arduino IDE:** `bin/…_VOLLEDIG.bin` (bootloader + partitietabel + firmware) op adres `0x0` via https://espressif.github.io/esptool-js/ in Chrome/Edge. Stappenplan: [CONTROLLER_VERVANGEN](CONTROLLER_VERVANGEN.md).
 - **OTA:** `/update` → enkel `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER.ino.bin` (niet `.bootloader`, `.partitions` of `.merged`). Voortgangsbalk, daarna "Controller herstart…" tot hij terug is (via `/ver`), dan naar `/advanced`. Kant-en-klare bestanden staan in `bin/`. Zelf maken: Sketch → Export Compiled Binary.
 - **Versie:** `VH_VERSION` in de sketch, zichtbaar in de kop van elke pagina en onderaan `/advanced`.
 
@@ -137,12 +138,14 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 - **Wachtwoord vergeten:** seriële monitor, binnen 5 s na de opstart `R` = alle instellingen wissen (ook Wi-Fi), of het bord opnieuw flashen met de kabel en de instellingen opnieuw invullen.
 - **Test na het instellen van de port forwarding:** van op mobiele data (Wi-Fi uit) moet ook de landingspagina login vragen. Toont `/advanced` dan "deze verbinding: eigen netwerk", dan vervangt de modem het afzender-IP: meteen melden (dan is de herkenning van het eigen netwerk niet bruikbaar).
 
-## 11. Geleerde lessen
+## 11. Geleerde lessen (kort)
 
-- **Adafruit-DHT-bibliotheek** zette de interrupts seconden uit bij een haperende DHT22 → `INT_WDT`-herstarts. Opgelost met een eigen uitlezing (v1.10).
-- **Meetgrenzen:** een ondergrens van 5 °C liet de kamersensor bij vorst als "defect" gelden → verwarming geblokkeerd net wanneer nodig. Grenzen nu −10 °C (v1.11).
-- **Arduino IDE-prototypes** komen vóór de eerste functie: een `struct` die als parameter dient, moet daarboven staan (v1.14a). Altijd ook lokaal compileren.
-- **Setup-AP als AP+STA** viel weg tijdens het invullen (de client sprong van kanaal). Nu enkel AP (v1.14b).
-- **SNTP** (`configTzTime`) crashte op het thuisnetwerk (`udp_new` zonder TCPIP-lock). De klok werd niet gebruikt: verwijderd (v1.14c). Ook in de ROOM-sketch in het oog houden.
-- **Vast IP:** een adres binnen de DHCP-reeks botste met een ander toestel; en met enkel de router als DNS mislukte elke POST (HTTP -1 na 12 s). Nu DNS-reserve 8.8.8.8 (v1.14d).
-- **Crash zoeken:** seriële monitor openen tot "Guru Meditation", backtrace + het `.elf` van dezelfde build aan Claude geven (`addr2line`).
+| Probleem | Les |
+|---|---|
+| Herstarts door de DHT22 | Nooit de Adafruit-DHT-bibliotheek: eigen uitlezing (v1.10) |
+| Verwarming geblokkeerd bij vorst | Meetgrenzen tot −10 °C (v1.11) |
+| Compileert niet in de Arduino IDE | Een `struct` die als parameter dient, bovenaan de sketch zetten; altijd ook lokaal compileren (v1.14a) |
+| Setup-netwerk viel weg tijdens het invullen | Setup als enkel AP (v1.14b) |
+| Crash elke paar minuten op het thuisnetwerk | Geen SNTP (tijdsync) als de klok niet nodig is (v1.14c) |
+| POST naar Google mislukt met vast IP | Vast IP buiten de DHCP-reeks; DNS-reserve 8.8.8.8 (v1.14d) |
+| Crash onderzoeken | Seriële monitor tot "Guru Meditation" + het `.elf` van dezelfde build aan Claude geven |

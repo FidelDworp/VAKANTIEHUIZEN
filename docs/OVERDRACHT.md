@@ -8,7 +8,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 - Nederlands. **Nooit een sketch of script schrijven zonder GO van Filip**: eerst een voorstel, dan vragen.
 - Eén stap per versie, daarna een testperiode (±24–48 u in de Sheet nakijken).
-- Bij elke sketchwijziging: kopregel en `VH_VERSION`, [VERSIEGESCHIEDENIS](VERSIEGESCHIEDENIS.md), betrokken docs. Claude compileert en zet de `.bin` in `bin/` (huidige + één terugvalversie). Filip compileert ook lokaal als controle.
+- Bij elke sketchwijziging: kopregel en `VH_VERSION`, [VERSIEGESCHIEDENIS](VERSIEGESCHIEDENIS.md), betrokken docs. Claude compileert en zet de `.bin` in `bin/` (huidige + één terugvalversie) en ook `…_VOLLEDIG.bin` van de huidige versie (merged image tot het einde van de firmware, voor een nieuw bord via de browser). Filip compileert ook lokaal als controle.
 - Alles via OTA (`/update`). `/json`-sleutels en bedieningsadressen niet wijzigen zonder akkoord.
 - **Nieuwe NVS-sleutel:** meteen een regel in `CFG_LABELS` (label + type voor export en terugzetten, op de plaats van `/settings`).
 - Docs in `docs/`, firmware in `bin/`, configbestanden in `bin/` naast de firmware (per controller het laatste, na elke wijziging in `/settings` opnieuw downloaden). .ino/.md niet in de chat tonen tenzij gevraagd; rechtstreeks op GitHub bijwerken. Commando's voor de Mac kant-en-klaar geven.
