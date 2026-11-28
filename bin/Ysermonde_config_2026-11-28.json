@@ -6,7 +6,7 @@
   "ip": "192.168.0.90",
   "nvs": {
     "room_id": { "label": "Room-naam", "value": "Ysermonde" },
-    "wifi_ssid": { "label": "Wi-Fi SSID", "value": "(niet in de publieke repo)" },
+    "wifi_ssid": { "label": "Wi-Fi SSID", "value": "Delannoy" },
     "wifi_password": { "label": "Wi-Fi wachtwoord", "value": "***" },
     "static_ip": { "label": "Vast IP (leeg = DHCP)", "value": "192.168.0.90" },
     "mdns_name": { "label": "mDNS-naam", "value": "ysermonde" },
@@ -23,7 +23,7 @@
     "gas_url": { "label": "Google Script-URL", "value": "https://script.google.com/macros/s/AKfycby95iiPEI0Zd7wKGgo_FXL5UD9LWJ4vu3GO_RVnOFa9mlxIM8lr7NjRh6w0aTfXKiT_kg/exec" },
     "p1_ip": { "label": "HomeWizard P1 IP", "value": "192.168.0.100" },
     "sheets_min": { "label": "Sheets-interval (min)", "value": 5 },
-    "au_user": { "label": "Login gebruikersnaam", "value": "(niet in de publieke repo)" },
+    "au_user": { "label": "Login gebruikersnaam", "value": "admin" },
     "au_pass": { "label": "Login wachtwoord", "value": "***" },
     "au_ext": { "label": "Landingspagina van buitenaf open (1 = ja)", "value": 0 },
     "pixel_nick_0": { "label": "Pixel 0: naam", "value": "ysermonde Pixel 0" },

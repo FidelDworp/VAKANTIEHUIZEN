@@ -11,7 +11,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 - Bij elke sketchwijziging: kopregel en `VH_VERSION`, [VERSIEGESCHIEDENIS](VERSIEGESCHIEDENIS.md), betrokken docs. Claude compileert en zet de `.bin` in `bin/` (huidige + één terugvalversie). Filip compileert ook lokaal als controle.
 - Alles via OTA (`/update`). `/json`-sleutels en bedieningsadressen niet wijzigen zonder akkoord.
 - **Nieuwe NVS-sleutel:** meteen een regel in `CFG_LABELS` (label voor de config-export, op de plaats van `/settings`).
-- Docs in `docs/`, firmware in `bin/`, configbestanden in `config/`. .ino/.md niet in de chat tonen tenzij gevraagd; rechtstreeks op GitHub bijwerken. Commando's voor de Mac kant-en-klaar geven.
+- Docs in `docs/`, firmware in `bin/`, configbestanden in `bin/` naast de firmware (per controller het laatste, na elke wijziging in `/settings` opnieuw downloaden). .ino/.md niet in de chat tonen tenzij gevraagd; rechtstreeks op GitHub bijwerken. Commando's voor de Mac kant-en-klaar geven.
 - **Publieke repo:** geen Wi-Fi-gegevens, wachtwoorden, publieke IP-adressen of klantgegevens.
 - Overkoepelende afspraken: [ZARLAR_OVERDRACHT](https://github.com/FidelDworp/Zarlardinge-Home-Automation/blob/main/docs/ZARLAR_OVERDRACHT.md).
 
