@@ -44,7 +44,7 @@ Doel: bij een defecte controller de vervanger snel en juist instellen (Shelly-IP
 - **Enkel exporteren.** Terugzetten (upload) eventueel later; tot dan bij een vervanging `/settings` invullen met het bestand ernaast.
 - **Geen Google Sheet** (config verandert zelden).
 - Gewicht: ±60 regels, 1–2 KB flash, geen extra RAM (gestreamd).
-- Bewaren in de repo: map `config/`, per controller het laatste bestand. Regel: na elke wijziging in `/settings` de config downloaden.
+- Bewaren in de repo: in `bin/` naast de firmware, per controller het laatste bestand. Regel: na elke wijziging in `/settings` de config downloaden.
 - Zelfde code ook voor de ROOM-sketch (overdracht in de esp32c6_rooms-repo).
 
 **Kleine punten** (meenemen in een volgende versie, telkens na GO):
