@@ -13,7 +13,7 @@ Eén ESP32-C6-controller met **één gedeelde sketch** voor de vakantiehuizen va
 
 ## Instellingen per huis
 
-Zoals ze nu in `/settings` staan. Wi-Fi-gegevens, wachtwoorden en het publieke IP-adres staan bewust **niet** in deze publieke repo.
+Zoals ze nu in `/settings` staan (volledige lijst: de configbestanden in `bin/`, 28/11). Wi-Fi-gegevens, wachtwoorden en het publieke IP-adres staan bewust **niet** in deze publieke repo.
 
 | Instelling (`/settings`) | Sjalay | Ysermonde: nu (thuis, test) | Ysermonde: ter plaatse |
 |---|---|---|---|
@@ -26,8 +26,11 @@ Zoals ze nu in `/settings` staan. Wi-Fi-gegevens, wachtwoorden en het publieke I
 | HomeWizard P1 IP | leeg (geen meter) | `192.168.0.100` (test, antwoordt niet) | `192.168.30.91` |
 | Google Script-URL | gemeenschappelijke URL (zie [TECHNIEK §7](docs/TECHNIEK.md#7-google-sheet-en-apps-script)) | idem | idem |
 | Sheets-interval | 5 min | 5 min | 5 min |
-| DS18B20-rollen | kamer (RoomSense), boiler, kelder | 1 sensor (RoomSense) | kamer |
-| Pixels / Shelly's | 4 lichtgroepen, Shelly's `.11–.14` | 8 pixels (test) | Shelly-stopcontacten (later) |
+| DS18B20-rollen | kamer = "Living" (RoomSense), "Boiler", "Kelder" | 1 sensor (RoomSense) | kamer |
+| Minimum setpoints kamer / boiler | 2 / 3 °C | 5 / 10 °C | 5 / 10 °C |
+| Dauwpuntmarge · hysterese CV / SWW | 0 °C · 1 / 2 °C | 2 °C · 1 / 5 °C | idem |
+| LDR donker-drempel | 25 | 60 | nog te bepalen |
+| Pixels / Shelly's | 8 pixels; 0–3 met Shelly S1–S4 (`.11–.14`): Ronde papierlamp, Hoge lamp, Bib kast, Kerstverlichting | 8 pixels (test) | Shelly-stopcontacten (later) |
 | Login (v1.15) | leeg (geen login, achter Tailscale) | leeg | **gebruiker + wachtwoord** (vóór de port forwarding), landingspagina van buitenaf: login vragen |
 | Toegang van buitenaf | Tailscale via RPi (`192.168.50.2`) | Tailscale thuisnetwerk | port forwarding op de Telenet-modem, **pas na v1.15 (login)** |
 | Internet | 4G (TP-Link Archer MR600) | thuis (Telenet) | Telenet (coax) |
