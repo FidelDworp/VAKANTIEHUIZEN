@@ -136,7 +136,7 @@ Volgend bezoek, één ding tegelijk, daarna telkens enkele dagen kijken:
 - [ ] **Zwaardere voeding** plaatsen (B3).
 - [ ] Pas daarna, als noodoplossing: **PCB-snede + relais 3** (snede in de 3V3-baan tussen het UART-3V3-pad en het 3v3-pinnetje; COM aan de UART-kant, NC aan het 3v3-pinnetje; herstelbaar maken en nameten). Daarna `/dht_reset` testen.
 - [ ] **CV AAN-kant testen** (setpoint boven de kamertemperatuur).
-- [ ] **SCD41** meebrengen en op de I2C-header aansluiten (SDA–SCL–GND–3V3, nooit 5 V, 10–20 cm van de controller); code pas in v1.16.
+- [ ] **SCD41** meebrengen en op de I2C-header aansluiten (SDA–SCL–GND–3V3, nooit 5 V, 10–20 cm van de controller); code pas in v1.18.
 - [ ] **2 extra DS18B20's** (ketelpomp, retour) op de T-Bus: waterdicht, verbindingsprintje, isolatiestrips.
 - [ ] Bedrading afwerken (kabelgootjes), isolatie onderaan de boiler bijwerken, hysterese-defaults evalueren (1,0 °C CV, 5,0 °C SWW).
 

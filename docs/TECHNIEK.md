@@ -32,7 +32,7 @@ Relaismodules: **met optocoupler**, actief-laag, op 5 V. Alle relais zijn fail-s
 
 - **Pagina's:** `/` landingspagina (gebruikers), `/advanced` (technisch, ververst elke 3 s), `/settings`, `/update` (OTA), `/json` (live data), `/ver` (`versie|uptime`).
 - **Bediening:** `/toggle_heating_auto`, `/toggle_relay_manual`, `/set_setpoint?value=`, `/toggle_sww_auto`, `/toggle_relay2_manual`, `/set_boiler_setpoint?value=`, `/toggle_pixel?idx=`, `/toggle_pixel_mode`, `/toggle_bed`, `/setcolor?r=&g=&b=`, `/set_fade_duration`, `/set_light_on_min`.
-- **Config:** `/config.json` (alle instellingen met label; `?dl=1` = als bestand), knoppen onderaan `/settings` (v1.16). Per controller het laatste bestand in `bin/`. **Controller vervangen:** nieuw bord flashen (§1), Wi-Fi invullen via "Vakantiehuis-Setup", dan `/settings` invullen met het configbestand ernaast (wachtwoorden opnieuw ingeven); de DS18B20-adressen (`ds_addr_*`) tonen welke sensor welke naam en rol had.
+- **Config:** `/config.json` (alle instellingen met label; `?dl=1` = als bestand), knoppen onderaan `/settings` (v1.16). Per controller het laatste bestand in `bin/`. **Controller vervangen (v1.17):** nieuw bord flashen (§1) → via "Vakantiehuis-Setup" de Wi-Fi invullen → `/settings` → **Terugzetten** → configbestand uit `bin/` kiezen, voorbeeld nakijken, bevestigen → herstart. Daarna enkel nog het login-wachtwoord opnieuw ingeven. Wachtwoorden, Wi-Fi-naam en DS18B20-adressen worden niet overschreven. Let op het vaste IP in het bestand: de controller moet in hetzelfde netwerk staan. DS18B20-namen en -rollen gaan per volgnummer: met dezelfde sensoren aangesloten klopt dat (de scanvolgorde hangt van hun adressen af).
 - **Beheer:** `/dht_reset`, `/rescan_ds`, `/save_settings`, `/factory_reset`, `/clear_crash_log`, `/reboot`, `/capabilities`.
 - De landingspagina zet bij elke opening beide regelkringen op **Automatisch**.
 
@@ -98,8 +98,8 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `B` / `C` | DHT22: fouten op rij / totaal sinds boot | DHT reeks / DHT fouten |
 | `D` | Mislukte POSTs sinds boot | POST fouten |
 | `E` / `F` / `G` | DS18B20 kelder / ketelpomp / retour | Kelder / Ketelpomp / Retour |
-| `H` | CO2 (ppm), SCD41 (gepland v1.16) | CO2 |
-| `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.17) | Vocht-bron |
+| `H` | CO2 (ppm), SCD41 (gepland v1.18) | CO2 |
+| `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.19) | Vocht-bron |
 | `J` / `K` | Verwarming / SWW-boiler aanwezig | Verwarming / SWW-boiler |
 | `pa` | P1-status: 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data (waarden `null` als ouder dan 60 s) | P1 status |
 | `pb` / `pc` `pd` `pe` | Vermogen totaal / L1–L3 (W, negatief = injectie) | Vermogen / L1–L3 |

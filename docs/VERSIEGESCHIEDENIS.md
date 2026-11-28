@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.17 (28nov26) — config terugzetten
+- `/settings` → "Configuratie bewaren" → **Terugzetten**: configbestand kiezen; de browser leest het, toont een voorbeeld (met waarschuwing als het van een andere room komt) en stuurt na bevestiging de instellingen als `sleutel<TAB>waarde`-regels naar **`POST /config_restore`** (admin). Geen JSON-bibliotheek op de controller.
+- De controller schrijft elke sleutel met het juiste type uit de labeltabel (nieuwe kolom `rt` in `CFG_LABELS`: bool, int, uchar, float, tekst) en herstart na 3 s. Werkt ook met bestanden van v1.16.
+- **Niet teruggezet:** wachtwoorden (`***`), Wi-Fi-naam, DS18B20-adressen en -aantal (vult de controller zelf in bij het scannen), oude LDR-sleutel, sleutels zonder label. Het antwoord toont wat overgeslagen werd.
+
 ### v1.16 (28nov26) — config-export
 - Nieuw adres **`/config.json`** (admin, achter login): alle sleutels van de NVS-naamruimte `sjalay-cfg`, automatisch overlopen (`nvs_entry_find`), elk met **label** en waarde: `"hmin": { "label": "Minimum kamer-setpoint (graden C)", "value": 5 }`. Kop met room, versie, datum (van de browser), MAC en IP.
 - Volgorde = volgorde van `/settings`, daarna de bedieningsstanden; sleutels zonder label achteraan met "(geen label)". Labeltabel `CFG_LABELS` bovenaan de sketch (reeksen zoals `pixel_nick_*`).

@@ -10,7 +10,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 - Eén stap per versie, daarna een testperiode (±24–48 u in de Sheet nakijken).
 - Bij elke sketchwijziging: kopregel en `VH_VERSION`, [VERSIEGESCHIEDENIS](VERSIEGESCHIEDENIS.md), betrokken docs. Claude compileert en zet de `.bin` in `bin/` (huidige + één terugvalversie). Filip compileert ook lokaal als controle.
 - Alles via OTA (`/update`). `/json`-sleutels en bedieningsadressen niet wijzigen zonder akkoord.
-- **Nieuwe NVS-sleutel:** meteen een regel in `CFG_LABELS` (label voor de config-export, op de plaats van `/settings`).
+- **Nieuwe NVS-sleutel:** meteen een regel in `CFG_LABELS` (label + type voor export en terugzetten, op de plaats van `/settings`).
 - Docs in `docs/`, firmware in `bin/`, configbestanden in `bin/` naast de firmware (per controller het laatste, na elke wijziging in `/settings` opnieuw downloaden). .ino/.md niet in de chat tonen tenzij gevraagd; rechtstreeks op GitHub bijwerken. Commando's voor de Mac kant-en-klaar geven.
 - **Publieke repo:** geen Wi-Fi-gegevens, wachtwoorden, publieke IP-adressen of klantgegevens.
 - Overkoepelende afspraken: [ZARLAR_OVERDRACHT](https://github.com/FidelDworp/Zarlardinge-Home-Automation/blob/main/docs/ZARLAR_OVERDRACHT.md).
@@ -30,9 +30,10 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | Versie | Inhoud | Status |
 |---|---|---|
 | **v1.15** | **Login en beveiliging** voor port forwarding (TECHNIEK §10) | 27/11 op het Ysermonde-bord: login werkt op het eigen netwerk; test van buitenaf ter plaatse (YSERMONDE §5 stap 13) |
-| v1.16 | **Config-export** `/config.json` (zie §3b) | code klaar 28/11, te testen |
-| v1.17 | SCD41: CO2 tonen en loggen (key `H`) | na v1.16 |
-| v1.18 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.17 |
+| v1.16 | **Config-export** `/config.json` (zie §3b) | 28/11 in beide huizen, configbestanden in `bin/` |
+| v1.17 | **Config terugzetten** (`/settings` → Terugzetten) | code klaar 28/11, te testen |
+| v1.18 | SCD41: CO2 tonen en loggen (key `H`) | na v1.17 |
+| v1.19 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.18 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)
@@ -41,7 +42,7 @@ Doel: bij een defecte controller de vervanger snel en juist instellen (Shelly-IP
 - **`GET /config.json`** (admin, achter login): overloopt **automatisch alle sleutels** van de NVS-naamruimte `sjalay-cfg` met `nvs_entry_find` (zelfde techniek als de NVS-regel op `/advanced`) en schrijft ze met hun type uit: `{"room":…,"version":…,"date":…,"nvs":{"sleutel":waarde,…}}`. Geen code per instelling: nieuwe instellingen komen er vanzelf in.
 - **Geheimen weggelaten** (Wi-Fi-wachtwoord, login-wachtwoord → `"***"`), zodat het bestand veilig in de repo kan.
 - Als **download** (`<room>_config_<datum>.json`); knop "Config downloaden" op `/settings`.
-- **Enkel exporteren.** Terugzetten (upload) eventueel later; tot dan bij een vervanging `/settings` invullen met het bestand ernaast.
+- **Terugzetten** sinds v1.17 (`/settings` → Terugzetten, met voorbeeld en bevestiging).
 - **Geen Google Sheet** (config verandert zelden).
 - Gewicht: ±60 regels, 1–2 KB flash, geen extra RAM (gestreamd).
 - Bewaren in de repo: in `bin/` naast de firmware, per controller het laatste bestand. Regel: na elke wijziging in `/settings` de config downloaden.

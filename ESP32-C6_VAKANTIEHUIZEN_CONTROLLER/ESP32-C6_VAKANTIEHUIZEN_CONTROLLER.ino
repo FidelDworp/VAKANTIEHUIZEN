@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.16 — 28 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.17 — 28 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,8 +12,8 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.16: config-export /config.json (alle NVS-instellingen met label, in de volgorde van
-// /settings; wachtwoorden als ***), knoppen "Bekijken" en "Downloaden" onderaan /settings.
+// Huidige versie v1.17: config terugzetten (/settings -> "Terugzetten": bestand kiezen, voorbeeld, bevestigen).
+// v1.16: config-export /config.json (alle NVS-instellingen met label, in de volgorde van /settings).
 // v1.15: instelbare login (digest) voor port forwarding (zie docs/TECHNIEK.md §10).
 // ----------------------------------------------------------------------------
 
@@ -45,56 +45,58 @@ struct NvsNs { char name[16]; size_t used; };
 
 // v1.16: labels voor de config-export, in de volgorde van /settings. Sleutel eindigend op '*' = reeks
 // (sleutel + volgnummer, label met %d). Soort: 's' gewoon, 'x' geheim (***), 'f' float (blob van 4 bytes).
+// Terugzetten (v1.17), hoe opslaan: 'b' bool, 'i' int, 'c' uchar, 'f' float, 's' tekst, '-' niet terugzetten
+// (geheimen, Wi-Fi-naam, DS18B20-adressen/aantal: die vult de controller zelf in).
 // Nieuwe NVS-sleutel? Hier één regel toevoegen. Ontbreekt hij, dan komt hij achteraan met "(geen label)".
-struct CfgLabel { const char* key; const char* label; char kind; };
+struct CfgLabel { const char* key; const char* label; char kind; char rt; };
 const CfgLabel CFG_LABELS[] = {
-  {"room_id",       "Room-naam", 's'},
-  {"wifi_ssid",     "Wi-Fi SSID", 's'},
-  {"wifi_password", "Wi-Fi wachtwoord", 'x'},
-  {"static_ip",     "Vast IP (leeg = DHCP)", 's'},
-  {"mdns_name",     "mDNS-naam", 's'},
-  {"f_heat",        "Verwarming aanwezig (1 = ja)", 's'},
-  {"f_sww",         "SWW-boiler aanwezig (1 = ja)", 's'},
-  {"dew_margin",    "Dauwpuntmarge (graden C)", 'f'},
-  {"dew_en",        "Dauwpuntbeveiliging (1 = aan)", 's'},
-  {"hyst_cv",       "Hysterese verwarming (graden C)", 'f'},
-  {"hyst_sww",      "Hysterese SWW (graden C)", 'f'},
-  {"heat_min",      "Minimum kamer-setpoint (graden C)", 's'},
-  {"sww_min",       "Minimum boiler-setpoint (graden C)", 's'},
-  {"ldr_dk2",       "LDR donker-drempel (0-100, donker onder)", 's'},
-  {"ldr_dark",      "LDR donker-drempel, oude schaal (voor v1.7, niet meer gebruikt)", 's'},
-  {"pixels_num",    "Aantal pixels", 's'},
-  {"gas_url",       "Google Script-URL", 's'},
-  {"p1_ip",         "HomeWizard P1 IP", 's'},
-  {"sheets_min",    "Sheets-interval (min)", 's'},
-  {"au_user",       "Login gebruikersnaam", 's'},
-  {"au_pass",       "Login wachtwoord", 'x'},
-  {"au_ext",        "Landingspagina van buitenaf open (1 = ja)", 's'},
-  {"pixel_nick_*",  "Pixel %d: naam", 's'},
-  {"shelly_*",      "Pixel %d: Shelly's (ip:naam)", 's'},
-  {"ds_count",      "DS18B20: aantal geregistreerd", 's'},
-  {"ds_addr_*",     "DS18B20 %d: adres", 's'},
-  {"ds_nick_*",     "DS18B20 %d: naam", 's'},
-  {"ds_primary",    "Primaire sensor (kamer), nummer", 's'},
-  {"ds_boiler",     "Boilersensor, nummer (-1 = geen)", 's'},
-  {"ds_cellar",     "Keldersensor, nummer (-1 = geen)", 's'},
-  {"ds_pump",       "Ketelpompsensor, nummer (-1 = geen)", 's'},
-  {"ds_return",     "Retoursensor, nummer (-1 = geen)", 's'},
-  {"heat_sp",       "Bediening: kamer-setpoint (graden C)", 's'},
-  {"heat_auto",     "Bediening: verwarming automatisch (1 = ja)", 's'},
-  {"relay_man",     "Bediening: relais 1 handmatig aan", 's'},
-  {"boiler_sp",     "Bediening: boiler-setpoint (graden C)", 's'},
-  {"sww_auto",      "Bediening: SWW automatisch (1 = ja)", 's'},
-  {"relay2_man",    "Bediening: relais 2 handmatig aan", 's'},
-  {"pixel_mode_0",  "Bediening: pixel 0-modus (0 AUTO, 1 MANUEEL)", 's'},
-  {"pixel0_man_on", "Bediening: pixel 0 handmatig aan", 's'},
-  {"pixel_on_*",    "Bediening: pixel %d aan", 's'},
-  {"neo_r",         "Bediening: kleur rood (0-255)", 's'},
-  {"neo_g",         "Bediening: kleur groen (0-255)", 's'},
-  {"neo_b",         "Bediening: kleur blauw (0-255)", 's'},
-  {"fade_duration", "Bediening: faden (s)", 's'},
-  {"light_on_min",  "Bediening: licht na beweging (min)", 's'},
-  {"bed_state",     "Bediening: bed-modus aan", 's'},
+  {"room_id",       "Room-naam", 's', 's'},
+  {"wifi_ssid",     "Wi-Fi SSID", 's', '-'},
+  {"wifi_password", "Wi-Fi wachtwoord", 'x', '-'},
+  {"static_ip",     "Vast IP (leeg = DHCP)", 's', 's'},
+  {"mdns_name",     "mDNS-naam", 's', 's'},
+  {"f_heat",        "Verwarming aanwezig (1 = ja)", 's', 'b'},
+  {"f_sww",         "SWW-boiler aanwezig (1 = ja)", 's', 'b'},
+  {"dew_margin",    "Dauwpuntmarge (graden C)", 'f', 'f'},
+  {"dew_en",        "Dauwpuntbeveiliging (1 = aan)", 's', 'b'},
+  {"hyst_cv",       "Hysterese verwarming (graden C)", 'f', 'f'},
+  {"hyst_sww",      "Hysterese SWW (graden C)", 'f', 'f'},
+  {"heat_min",      "Minimum kamer-setpoint (graden C)", 's', 'i'},
+  {"sww_min",       "Minimum boiler-setpoint (graden C)", 's', 'i'},
+  {"ldr_dk2",       "LDR donker-drempel (0-100, donker onder)", 's', 'i'},
+  {"ldr_dark",      "LDR donker-drempel, oude schaal (voor v1.7, niet meer gebruikt)", 's', '-'},
+  {"pixels_num",    "Aantal pixels", 's', 'i'},
+  {"gas_url",       "Google Script-URL", 's', 's'},
+  {"p1_ip",         "HomeWizard P1 IP", 's', 's'},
+  {"sheets_min",    "Sheets-interval (min)", 's', 'i'},
+  {"au_user",       "Login gebruikersnaam", 's', 's'},
+  {"au_pass",       "Login wachtwoord", 'x', '-'},
+  {"au_ext",        "Landingspagina van buitenaf open (1 = ja)", 's', 'b'},
+  {"pixel_nick_*",  "Pixel %d: naam", 's', 's'},
+  {"shelly_*",      "Pixel %d: Shelly's (ip:naam)", 's', 's'},
+  {"ds_count",      "DS18B20: aantal geregistreerd", 's', '-'},
+  {"ds_addr_*",     "DS18B20 %d: adres", 's', '-'},
+  {"ds_nick_*",     "DS18B20 %d: naam", 's', 's'},
+  {"ds_primary",    "Primaire sensor (kamer), nummer", 's', 'i'},
+  {"ds_boiler",     "Boilersensor, nummer (-1 = geen)", 's', 'i'},
+  {"ds_cellar",     "Keldersensor, nummer (-1 = geen)", 's', 'i'},
+  {"ds_pump",       "Ketelpompsensor, nummer (-1 = geen)", 's', 'i'},
+  {"ds_return",     "Retoursensor, nummer (-1 = geen)", 's', 'i'},
+  {"heat_sp",       "Bediening: kamer-setpoint (graden C)", 's', 'i'},
+  {"heat_auto",     "Bediening: verwarming automatisch (1 = ja)", 's', 'b'},
+  {"relay_man",     "Bediening: relais 1 handmatig aan", 's', 'b'},
+  {"boiler_sp",     "Bediening: boiler-setpoint (graden C)", 's', 'i'},
+  {"sww_auto",      "Bediening: SWW automatisch (1 = ja)", 's', 'b'},
+  {"relay2_man",    "Bediening: relais 2 handmatig aan", 's', 'b'},
+  {"pixel_mode_0",  "Bediening: pixel 0-modus (0 AUTO, 1 MANUEEL)", 's', 'i'},
+  {"pixel0_man_on", "Bediening: pixel 0 handmatig aan", 's', 'b'},
+  {"pixel_on_*",    "Bediening: pixel %d aan", 's', 'b'},
+  {"neo_r",         "Bediening: kleur rood (0-255)", 's', 'c'},
+  {"neo_g",         "Bediening: kleur groen (0-255)", 's', 'c'},
+  {"neo_b",         "Bediening: kleur blauw (0-255)", 's', 'c'},
+  {"fade_duration", "Bediening: faden (s)", 's', 'i'},
+  {"light_on_min",  "Bediening: licht na beweging (min)", 's', 'i'},
+  {"bed_state",     "Bediening: bed-modus aan", 's', 'b'},
 };
 const int CFG_LABELS_N = sizeof(CFG_LABELS) / sizeof(CFG_LABELS[0]);   // NVS-naamruimte + gebruikte vakjes (/advanced)
 
@@ -117,7 +119,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.16"
+#define VH_VERSION "1.17"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1195,6 +1197,61 @@ void handleConfigExport(AsyncWebServerRequest *request) {
   request->send(p);
 }
 
+// v1.17: sleutel opzoeken in de labeltabel (ook reeksen zoals pixel_nick_3). Geeft de index of -1.
+int cfgFindLabel(const char *key) {
+  for (int t = 0; t < CFG_LABELS_N; t++) {
+    const char *k = CFG_LABELS[t].key;
+    size_t kl = strlen(k);
+    if (kl && k[kl - 1] == '*') {
+      if (strncmp(key, k, kl - 1) != 0) continue;
+      const char *d = key + kl - 1;
+      if (!*d) continue;
+      bool digits = true;
+      for (; *d; d++) if (*d < '0' || *d > '9') { digits = false; break; }
+      if (digits) return t;
+    } else if (!strcmp(key, k)) return t;
+  }
+  return -1;
+}
+
+// v1.17: POST /config_restore, veld "cfg" = regels "sleutel<TAB>waarde" (de browser zet het JSON-bestand om).
+void handleConfigRestore(AsyncWebServerRequest *request) {
+  if (!request->hasParam("cfg", true)) { request->send(400, "text/plain", "Geen gegevens ontvangen."); return; }
+  String cfg = request->getParam("cfg", true)->value();
+  int ok = 0, skipped = 0;
+  String skip;
+  preferences.begin("sjalay-cfg", false);
+  int pos = 0;
+  while (pos < (int)cfg.length()) {
+    int nl = cfg.indexOf('\n', pos);
+    if (nl < 0) nl = cfg.length();
+    String line = cfg.substring(pos, nl);
+    pos = nl + 1;
+    line.replace("\r", "");
+    int tab = line.indexOf('\t');
+    if (tab <= 0) continue;
+    String key = line.substring(0, tab), val = line.substring(tab + 1);
+    int t = (key.length() <= 15) ? cfgFindLabel(key.c_str()) : -1;
+    char rt = (t >= 0) ? CFG_LABELS[t].rt : '-';
+    if (rt == '-' || val == "***") { skipped++; if (skip.length() < 300) { skip += skip.length() ? ", " : ""; skip += key; } continue; }
+    switch (rt) {
+      case 'b': preferences.putBool(key.c_str(), val.toInt() != 0 || val == "true"); break;
+      case 'i': preferences.putInt(key.c_str(), val.toInt()); break;
+      case 'c': preferences.putUChar(key.c_str(), (uint8_t)constrain(val.toInt(), 0, 255)); break;
+      case 'f': preferences.putFloat(key.c_str(), val.toFloat()); break;
+      default:  preferences.putString(key.c_str(), val); break;
+    }
+    ok++;
+  }
+  preferences.end();
+  Serial.printf("[CONFIG] %d instellingen teruggezet, %d overgeslagen\n", ok, skipped);
+  char msg[480];
+  snprintf(msg, sizeof(msg), "%d instellingen teruggezet. Niet teruggezet (%d): %s. De controller herstart nu.",
+           ok, skipped, skip.length() ? skip.c_str() : "-");
+  request->send(200, "text/plain", msg);
+  if (ok > 0) ota_restart_at = millis() + 3000UL;   // herstart vanuit loop(), zoals na een OTA
+}
+
 // ============== v1.15: LOGIN EN BEVEILIGING ==============
 bool authActive() { return auth_user[0] != 0 && auth_pass[0] != 0 && !ap_mode_active; }
 
@@ -2235,6 +2292,28 @@ void handleSettings(AsyncWebServerRequest *request) {
     "Na elke wijziging hier: downloaden en bewaren, voor als de controller ooit vervangen moet worden.</p>"
     "<a class=\"btn\" id=\"cfgview\" href=\"/config.json\" target=\"_blank\">Bekijken</a> "
     "<a class=\"btn\" id=\"cfgdl\" href=\"/config.json?dl=1\">Downloaden</a>"
+    // v1.17: terugzetten. De browser leest het bestand, toont een voorbeeld en stuurt "sleutel<TAB>waarde"-regels.
+    "<p style=\"font-size:13px;color:#555;margin-top:14px;\"><b>Terugzetten</b> (bv. op een nieuwe controller): kies een configbestand, "
+    "controleer het voorbeeld en bevestig. Wachtwoorden, Wi-Fi-naam en DS18B20-adressen worden niet overschreven. Daarna herstart de controller.</p>"
+    "<input type=\"file\" id=\"cfgfile\" accept=\".json,application/json\">"
+    "<div id=\"cfgprev\" style=\"font-size:12px;margin-top:8px;\"></div>"
+    "<script>(function(){var f=document.getElementById('cfgfile'),pv=document.getElementById('cfgprev'),lines='';"
+    "function esc(t){return String(t).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}"
+    "f.onchange=function(){var fl=f.files[0];if(!fl)return;var rd=new FileReader();rd.onload=function(){var j;"
+    "try{j=JSON.parse(rd.result);}catch(e){pv.innerHTML='<b style=\"color:#c00\">Geen geldig configbestand.</b>';return;}"
+    "if(!j||!j.nvs){pv.innerHTML='<b style=\"color:#c00\">Geen geldig configbestand (geen nvs).</b>';return;}"
+    "var cur=document.title.replace(/ - Settings$/,''),h='',n=0;lines='';"
+    "if(j.room&&j.room!==cur)h+='<p style=\"color:#c60\"><b>Let op:</b> bestand van \"'+esc(j.room)+'\", deze controller heet \"'+esc(cur)+'\".</p>';"
+    "h+='<p>Bestand: '+esc(j.room||'?')+', firmware '+esc(j.version||'?')+', '+esc(j.date||'?')+'</p><table style=\"width:100%\">';"
+    "for(var k in j.nvs){var e=j.nvs[k],v=(e&&typeof e==='object'&&'value' in e)?e.value:e;if(v===null||v===undefined)continue;"
+    "var sv=String(v).replace(/[\\t\\r\\n]/g,' ');lines+=k+'\\t'+sv+'\\n';n++;"
+    "h+='<tr><td>'+esc((e&&e.label)||k)+'</td><td>'+esc(sv)+'</td></tr>';}"
+    "h+='</table><button type=\"button\" id=\"cfggo\" style=\"margin-top:8px;\">Deze '+n+' instellingen terugzetten</button>';"
+    "pv.innerHTML=h;document.getElementById('cfggo').onclick=function(){if(!confirm('Instellingen overschrijven en herstarten?'))return;"
+    "var b=this;b.disabled=true;b.textContent='Bezig...';"
+    "fetch('/config_restore',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'cfg='+encodeURIComponent(lines)})"
+    ".then(function(r){return r.text();}).then(function(t){pv.innerHTML='<p><b>'+esc(t)+'</b></p>';setTimeout(function(){location.reload();},20000);})"
+    ".catch(function(){pv.innerHTML='<b style=\"color:#c00\">Terugzetten mislukt.</b>';});};};rd.readAsText(fl);};})();</script>"
     "<script>(function(){var d=new Date();var s=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);"
     "document.getElementById('cfgview').href='/config.json?d='+s;document.getElementById('cfgdl').href='/config.json?dl=1&d='+s;})();</script>");
 
@@ -2849,6 +2928,7 @@ void setup() {
     request->send(200, "application/json", getJSON());
   });
   server.on("/config.json", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleConfigExport(r); });   // v1.16
+  server.on("/config_restore", HTTP_POST, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleConfigRestore(r); });   // v1.17
   server.on("/reboot", HTTP_GET, [](AsyncWebServerRequest *request) {
     if (!authAllowed(request, ACC_ADMIN)) return;   // v1.15
     request->send(200, "text/plain", "Herstart...");
