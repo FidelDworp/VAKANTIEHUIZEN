@@ -35,6 +35,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | v1.16 | **Config-export** `/config.json` (zie §3b) | 28/11 in beide huizen, configbestanden in `bin/` |
 | v1.17 | **Config terugzetten** (`/settings` → Terugzetten) | 28/11 getest op de Sjalay (lampnaam hersteld) |
 | **v1.18** | **Proliphix-koppeling Ysermonde**: verwarming bedienen via de web-API van de thermostaat i.p.v. relais ([PROLIPHIX](PROLIPHIX.md)) | 29/11 geschreven (Terminal-test geslaagd); test op het Ysermonde-bord |
+| v1.18b (extra) | **OTA-beveiliging:** `/update` weigert bestanden met VOLLEDIG/merged/bootloader/partitions in de naam en controleert of de inhoud een firmware is (zelfde in de ROOM-sketch) | samen met v1.18b |
 | v1.18b–d | Proliphix-uitbreidingen: details en weekschema in `/advanced`, Hold en alarm wissen, branduren + waarschuwingsmail (Apps Script v1.4). Zie [PROLIPHIX §9](PROLIPHIX.md) | na test v1.18 |
 | v1.19 | SCD41: CO2 tonen en loggen (key `H`) | na v1.18 |
 | v1.20 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.19 |
