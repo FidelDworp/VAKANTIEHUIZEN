@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18b (29nov26) — orde in `/advanced`
+- Blok **Verwarming** enkel bediening en regeling (Proliphix-status, laatste opdracht, Auto/Relais, setpoint, ketelvraag, duty-cyclus; hysterese en effectieve setpoint enkel bij relais).
+- Nieuw blok **Metingen**: alle sensoren in één tabel met kolommen Temp / Vocht / Status: ▶ Regeling (bron die de verwarming gebruikt), Proliphix, DHT22, elke DS18B20, dauwpunt ("n.v.t." zonder DHT22), melding. Met Proliphix: "eigen sensoren enkel ter info" i.p.v. "verwarming geblokkeerd". Blok "Alle DS18B20-sensoren" vervalt.
+- Diagnose naar het blok **Controller**: Proliphix-IP/tellers/HTTP-code, DHT22-fouten, power cycle met resetknop, aantal DS18B20.
+
 ### v1.18 (29nov26) — Proliphix-koppeling (Ysermonde)
 - Verwarming via de **web-API van een Proliphix-thermostaat** i.p.v. relais 1. Plan en API: [PROLIPHIX](PROLIPHIX.md).
 - `/settings`: **Verwarming via** Proliphix (standaard) / Relais 1, **Proliphix IP**, gebruiker, wachtwoord (geheim, `***` in de export). **Zonder Proliphix-IP regelt relais 1 zoals voorheen** (Sjalay ongewijzigd).

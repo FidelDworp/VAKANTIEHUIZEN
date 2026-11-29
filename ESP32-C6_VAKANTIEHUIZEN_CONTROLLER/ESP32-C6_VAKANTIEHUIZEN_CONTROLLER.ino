@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18 — 29 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18b — 29 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18: verwarming via de web-API van een Proliphix-thermostaat (Ysermonde) i.p.v. relais 1
+// Huidige versie v1.18b: /advanced geordend: blok Verwarming (bediening), blok Metingen (alle sensoren
+//   in één tabel: temp, vocht, status), diagnose (DHT22-fouten, power cycle, DS-aantal, Proliphix) onderaan.
+// v1.18: verwarming via de web-API van een Proliphix-thermostaat (Ysermonde) i.p.v. relais 1
 //   (standaard; zonder Proliphix-IP blijft het relais regelen, zoals in de Sjalay). Zie docs/PROLIPHIX.md.
 // v1.17: config terugzetten (/settings -> "Terugzetten": bestand kiezen, voorbeeld, bevestigen).
 // v1.16: config-export /config.json (alle NVS-instellingen met label, in de volgorde van /settings).
@@ -125,7 +127,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18"
+#define VH_VERSION "1.18b"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -2034,12 +2036,14 @@ void handleStatus(AsyncWebServerRequest *request) {
   // v1.12: zonder verwarming enkel de metingen tonen (bedieningsrijen verborgen via HH)
   const char* HH = feat_heat ? "" : " style=\"display:none\"";
   const char* HR = (feat_heat && !plxActive()) ? "" : " style=\"display:none\"";   // v1.18: enkel bij relais 1
-  p->printf("<div class=\"group-title\">%s</div><table>", feat_heat ? (plxActive() ? "Verwarming (via Proliphix)" : "Verwarming") : "Binnenklimaat");
+  // v1.18b: blok 1 = Verwarming (enkel bediening en regeling); zonder verwarming verborgen
+  p->printf("<div%s><div class=\"group-title\">%s</div><table>", feat_heat ? "" : " style=\"display:none\"",
+    plxActive() ? "Verwarming (via Proliphix)" : "Verwarming");
   if (plxActive()) {   // v1.18
-    p->printf("<tr><td class=\"label\">Proliphix<br><span style=\"font-size:11px;color:#888;\">%s &middot; %u OK / %u fouten &middot; laatste HTTP %d</span></td>"
+    p->printf("<tr><td class=\"label\">Proliphix<br><span style=\"font-size:11px;color:#888;\">thermostaat regelt zelf</span></td>"
       "<td class=\"value\" id=\"v-plx\">%s</td>"
       "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"fetch('/plx_schedule');return false;\">terug naar schema</a></td></tr>",
-      plx_ip, (unsigned)plx_ok_total, (unsigned)plx_fail_total, plx_last_code, plxStatusText());
+      plxStatusText());
     p->printf("<tr><td class=\"label\">Laatste opdracht</td><td class=\"value\" colspan=\"2\">%s</td></tr>",
       plx_last_cmd[0] ? plx_last_cmd : "nog geen");
   }
@@ -2066,43 +2070,73 @@ void handleStatus(AsyncWebServerRequest *request) {
     p->printf("<tr%s><td class=\"label\">Effectieve setpoint met %% vochtigheid</td><td class=\"value\" id=\"v-heff\" colspan=\"2\">%.1f &deg;C (vocht %s)</td></tr>",
       HR, effective_setpoint, humTxt);   // v1.18: HR, geen dauwpuntcorrectie bij de Proliphix
   }
-  p->printf("<tr><td class=\"label\">DHT22 temp</td><td class=\"value\" id=\"v-t2\" colspan=\"2\">%s</td></tr>",
-    !dht_ever_valid ? "geen meting sinds start" : ((String(temp_dht, 1) + " &deg;C") + (dht_ok ? "" : " (vastgehouden)")).c_str());
-  p->printf("<tr><td class=\"label\">DHT22 vocht</td><td class=\"value\" id=\"v-h\" colspan=\"2\">%s</td></tr>",
-    !dht_ever_valid ? "geen meting sinds start" : ((String(humi, 1) + " %") + (dht_ok ? "" : " (vastgehouden)")).c_str());
-  { char dhtTxt[96];
-    if (dht_ok) strlcpy(dhtTxt, "OK", sizeof(dhtTxt));
-    else if (!dht_ever_valid) snprintf(dhtTxt, sizeof(dhtTxt), "UIT: nog nooit gelezen (%u fouten op rij)", (unsigned)dht_fail_streak);
-    else snprintf(dhtTxt, sizeof(dhtTxt), "UIT: %u fouten op rij, laatste geldige %lu s geleden", (unsigned)dht_fail_streak, (millis() - dht_last_valid_ms) / 1000UL);
-    p->printf("<tr><td class=\"label\">DHT22 status<br><span style=\"font-size:11px;color:#888;\">totaal fouten %u, herinit %u</span></td><td class=\"value\" id=\"v-dhts\" colspan=\"2\" style=\"color:%s;\">%s</td></tr>",
-      (unsigned)dht_fail_total, (unsigned)dht_reinit_count, dht_ok ? "#2a9d2a" : "#c00", dhtTxt);
-  }
-  { // v1.5: DHT22 power cycle (relais 3)
-    const char* pcst = dhtpc_state == PC_IDLE ? "rust" : dhtpc_state == PC_OFF ? "voeding UIT" : dhtpc_state == PC_WARMUP ? "opwarmen" : "controle";
-    char lastTxt[40];
-    if (!dhtpc_ever) strlcpy(lastTxt, "nog niet", sizeof(lastTxt));
-    else if (dhtpc_state != PC_IDLE) strlcpy(lastTxt, "bezig", sizeof(lastTxt));
-    else snprintf(lastTxt, sizeof(lastTxt), "%lu s geleden", (millis() - dhtpc_last_end) / 1000UL);
-    p->printf("<tr><td class=\"label\">DHT22 power cycle (relais 3)<br><span style=\"font-size:11px;color:#888;\">%u mislukt op rij; auto na %d fouten</span></td>"
-      "<td class=\"value\" colspan=\"2\">%u keer &mdash; nu: %s &mdash; laatste: %s &nbsp; <a class=\"btn\" href=\"/dht_reset\">DHT22 nu resetten</a></td></tr>",
-      (unsigned)dhtpc_attempts, DHT_PC_TRIGGER_FAILS, (unsigned)dhtpc_total, pcst, lastTxt);
-  }
-  p->printf("<tr><td class=\"label\">Dauwpunt</td><td class=\"value\" id=\"v-dp\" colspan=\"2\">%.1f &deg;C</td></tr>", dew);
-  if (plxActive())   // v1.18
-    p->printf("<tr><td class=\"label\">Kamertemperatuur<br><span style=\"font-size:11px;color:#888;\">bron: <span id=\"v-rtsrc\">Proliphix</span></span></td><td class=\"value\" id=\"v-rt\" colspan=\"2\">%s</td></tr>",
-      (plxFresh() && !isnan(plx_t)) ? (String(plx_t, 1) + " &deg;C").c_str() : "n.v.t.");
-  else
-  p->printf("<tr><td class=\"label\">Kamertemperatuur<br><span style=\"font-size:11px;color:#888;\">bron: <span id=\"v-rtsrc\">%s</span></span></td><td class=\"value\" id=\"v-rt\" colspan=\"2\">%s</td></tr>",
-    room_source, room_temp_reliable ? (String(room_temp, 1) + " &deg;C").c_str() : "n.v.t.");
-  { const char* tm_color = !room_temp_reliable ? "#c00" : (room_temp_fallback ? "#e67e22" : "#2a9d2a");
-    p->printf("<tr><td class=\"label\">Melding</td><td class=\"value\" id=\"v-tm\" colspan=\"2\" style=\"color:%s;\">%s</td></tr>", tm_color, temp_melding);
-  }
   p->printf("<tr%s><td class=\"label\">Ketelvraag</td><td class=\"value\" id=\"v-hon\" colspan=\"2\">"
     "<span class=\"dot\" style=\"background:%s\"></span> %s</td></tr>",
     HH, heating_on ? "#e05c00" : "#bbb", heating_on ? "AAN" : "UIT");
   p->printf("<tr%s><td class=\"label\">Duty-cyclus (laatste 4u)</td><td class=\"value\" id=\"v-duty\" colspan=\"2\">%.0f %%</td></tr>", HH, getDutyPercent());
-  p->printf("<tr%s><td class=\"label\">Hysterese<br><span style=\"font-size:11px;color:#888;\">instelbaar in Settings</span></td><td class=\"value\" id=\"v-hcv\" colspan=\"2\">&plusmn;%.1f &deg;C</td></tr>", HH, hyst_cv);
-  p->print("</table>");
+  p->printf("<tr%s><td class=\"label\">Hysterese<br><span style=\"font-size:11px;color:#888;\">instelbaar in Settings</span></td><td class=\"value\" id=\"v-hcv\" colspan=\"2\">&plusmn;%.1f &deg;C</td></tr>", HR, hyst_cv);   // v1.18b: enkel bij relais
+  p->print("</table></div>");
+
+  // v1.18b: blok 2 = Metingen: alle sensoren in één tabel (temp, vocht, status)
+  {
+    const char* TH = "<td class=\"value\" style=\"background:none;color:#369;font-weight:bold;\">";
+    p->printf("<div class=\"group-title\">Metingen</div><table>"
+      "<tr><td class=\"label\"></td>%sTemp</td>%sVocht</td>%sStatus</td></tr>", TH, TH, TH);
+    // regeling: welke temperatuur gebruikt de verwarming
+    char rtTxt[24], rtSt[40];
+    const char* rtCol;
+    if (plxActive()) {
+      if (plxFresh() && !isnan(plx_t)) snprintf(rtTxt, sizeof(rtTxt), "%.1f &deg;C", plx_t); else strlcpy(rtTxt, "n.v.t.", sizeof(rtTxt));
+      strlcpy(rtSt, plxStatusText(), sizeof(rtSt));
+      rtCol = plxFresh() ? "#2a9d2a" : "#c00";
+    } else {
+      if (room_temp_reliable) snprintf(rtTxt, sizeof(rtTxt), "%.1f &deg;C", room_temp); else strlcpy(rtTxt, "n.v.t.", sizeof(rtTxt));
+      strlcpy(rtSt, !room_temp_reliable ? "geen bruikbare sensor" : (room_temp_fallback ? "reservesensor" : "OK"), sizeof(rtSt));
+      rtCol = !room_temp_reliable ? "#c00" : (room_temp_fallback ? "#e67e22" : "#2a9d2a");
+    }
+    p->printf("<tr%s><td class=\"label\"><b>&#9654; Regeling</b><br><span style=\"font-size:11px;color:#888;\">bron: <span id=\"v-rtsrc\">%s</span></span></td>"
+      "<td class=\"value\" id=\"v-rt\"><b>%s</b></td><td class=\"value\">&ndash;</td><td class=\"value\" style=\"color:%s;\">%s</td></tr>",
+      HH, plxActive() ? "Proliphix" : room_source, rtTxt, rtCol, rtSt);
+    // Proliphix
+    if (plxActive()) {
+      char t[24];
+      if (plxFresh() && !isnan(plx_t)) snprintf(t, sizeof(t), "%.1f &deg;C", plx_t); else strlcpy(t, "n.v.t.", sizeof(t));
+      p->printf("<tr><td class=\"label\">Proliphix (thermostaat)</td><td class=\"value\" id=\"v-plxt\">%s</td><td class=\"value\">&ndash;</td>"
+        "<td class=\"value\" style=\"color:%s;\">%s</td></tr>", t, plxFresh() ? "#2a9d2a" : "#c00", plxFresh() ? "OK" : plxStatusText());
+    }
+    // DHT22
+    {
+      char tt[32], hh[32], st[48];
+      if (!dht_ever_valid) { strlcpy(tt, "n.v.t.", sizeof(tt)); strlcpy(hh, "n.v.t.", sizeof(hh)); }
+      else if (!dht_ok)    { strlcpy(tt, "n.v.t.", sizeof(tt)); strlcpy(hh, "n.v.t.", sizeof(hh)); }
+      else { snprintf(tt, sizeof(tt), "%.1f &deg;C", temp_dht); snprintf(hh, sizeof(hh), "%.1f %%", humi); }
+      if (dht_ok) strlcpy(st, "OK", sizeof(st));
+      else snprintf(st, sizeof(st), "UIT: %u fouten op rij", (unsigned)dht_fail_streak);
+      p->printf("<tr><td class=\"label\">DHT22</td><td class=\"value\" id=\"v-t2\">%s</td><td class=\"value\" id=\"v-h\">%s</td>"
+        "<td class=\"value\" id=\"v-dhts\" style=\"color:%s;\">%s</td></tr>", tt, hh, dht_ok ? "#2a9d2a" : "#c00", st);
+    }
+    // DS18B20 (de boilervoeler staat ook in het SWW-blok)
+    if (ds_count == 0)
+      p->print("<tr><td class=\"label\">DS18B20</td><td class=\"value\">n.v.t.</td><td class=\"value\">&ndash;</td><td class=\"value\" style=\"color:#c00;\">geen gevonden</td></tr>");
+    for (int i = 0; i < ds_count; i++) {
+      bool miss = ds_fail_streak[i] >= DS_FAIL_THRESHOLD;
+      p->printf("<tr><td class=\"label\">%s%s</td><td class=\"value\" id=\"v-dsall-%d\">%s</td><td class=\"value\">&ndash;</td>"
+        "<td class=\"value\" style=\"color:%s;\">%s</td></tr>",
+        ds_nicknames[i], dsRoleLabel(i), i, miss ? "n.v.t." : (String(temp_ds_arr[i], 1) + " &deg;C").c_str(),
+        miss ? "#c00" : "#2a9d2a", miss ? "ontbreekt" : "OK");
+    }
+    // dauwpunt (uit de DHT22)
+    p->printf("<tr><td class=\"label\">Dauwpunt<br><span style=\"font-size:11px;color:#888;\">uit DHT22</span></td><td class=\"value\" id=\"v-dp\">%s</td><td class=\"value\">&ndash;</td><td class=\"value\"></td></tr>",
+      (dht_ok && !isnan(humi)) ? (String(dew, 1) + " &deg;C").c_str() : "n.v.t.");
+    // melding
+    if (plxActive())
+      p->print("<tr><td class=\"label\">Melding</td><td class=\"value\" id=\"v-tm\" colspan=\"3\" style=\"color:#666;\">Verwarming via Proliphix &mdash; eigen sensoren enkel ter info</td></tr>");
+    else {
+      const char* tm_color = !room_temp_reliable ? "#c00" : (room_temp_fallback ? "#e67e22" : "#2a9d2a");
+      p->printf("<tr><td class=\"label\">Melding</td><td class=\"value\" id=\"v-tm\" colspan=\"3\" style=\"color:%s;\">%s</td></tr>", tm_color, temp_melding);
+    }
+    p->print("</table>");
+  }
 
   // v1.12: zonder SWW-boiler het hele blok verbergen (elementen blijven bestaan voor de live-update)
   p->printf("<div%s><div class=\"group-title\">SWW boiler</div><table>", feat_sww ? "" : " style=\"display:none\"");
@@ -2129,19 +2163,6 @@ void handleStatus(AsyncWebServerRequest *request) {
   p->printf("<tr><td class=\"label\">Hysterese<br><span style=\"font-size:11px;color:#888;\">instelbaar in Settings</span></td><td class=\"value\" id=\"v-hsww\" colspan=\"2\">&plusmn;%.1f &deg;C</td></tr>", hyst_sww);
   p->printf("<tr><td class=\"label\">Melding</td><td class=\"value\" id=\"v-btm\" colspan=\"2\" style=\"color:#e67e22;\">%s</td></tr>", boiler_melding);
   p->print("</table></div>");   // v1.12: einde SWW-blok
-
-  p->print("<div class=\"group-title\">Alle DS18B20-sensoren</div><table id=\"ds-all-table\">");
-  p->printf("<tr><td class=\"label\">DS18B20 gevonden</td><td class=\"value\" id=\"v-dsc\" colspan=\"2\">%d %s</td></tr>",
-    ds_count, ds_count == 0 ? "(RoomSense niet aangesloten?)" : "");
-  if (ds_count == 0) {
-    p->print("<tr><td class=\"label\" colspan=\"3\">Geen sensoren gevonden</td></tr>");
-  }
-  for (int i = 0; i < ds_count; i++) {
-    const char* role = dsRoleLabel(i);
-    p->printf("<tr><td class=\"label\">%s%s</td><td class=\"value\" colspan=\"2\" id=\"v-dsall-%d\">%s &deg;C%s</td></tr>",
-      ds_nicknames[i], role, i, String(temp_ds_arr[i], 1).c_str(), ds_fail_streak[i] >= DS_FAIL_THRESHOLD ? " &mdash; ontbreekt" : "");
-  }
-  p->print("</table>");
 
   char hexcol[8]; snprintf(hexcol, sizeof(hexcol), "#%02x%02x%02x", neo_r, neo_g, neo_b);
   p->print("<div class=\"group-title\">Verlichting</div><table>");
@@ -2281,6 +2302,29 @@ void handleStatus(AsyncWebServerRequest *request) {
                 nvsKnownNamespace(ns[i].name) ? "" : " <b style=\"color:#c60\">(niet van deze sketch)</b>");
     p->print(F("</span></td></tr>"));
   }
+  // v1.18b: diagnose (was verspreid boven op de pagina)
+  if (plxActive())
+    p->printf("<tr><td class=\"label\">Proliphix</td><td class=\"value\" colspan=\"2\">%s &middot; %u OK / %u fouten &middot; laatste HTTP %d</td></tr>",
+      plx_ip, (unsigned)plx_ok_total, (unsigned)plx_fail_total, plx_last_code);
+  { char dhtTxt[96];
+    if (dht_ok) strlcpy(dhtTxt, "OK", sizeof(dhtTxt));
+    else if (!dht_ever_valid) snprintf(dhtTxt, sizeof(dhtTxt), "UIT: nog nooit gelezen (%u fouten op rij)", (unsigned)dht_fail_streak);
+    else snprintf(dhtTxt, sizeof(dhtTxt), "UIT: %u fouten op rij, laatste geldige %lu s geleden", (unsigned)dht_fail_streak, (millis() - dht_last_valid_ms) / 1000UL);
+    p->printf("<tr><td class=\"label\">DHT22<br><span style=\"font-size:11px;color:#888;\">totaal fouten %u, herinit %u</span></td><td class=\"value\" colspan=\"2\">%s</td></tr>",
+      (unsigned)dht_fail_total, (unsigned)dht_reinit_count, dhtTxt);
+  }
+  { // v1.5: DHT22 power cycle (relais 3)
+    const char* pcst = dhtpc_state == PC_IDLE ? "rust" : dhtpc_state == PC_OFF ? "voeding UIT" : dhtpc_state == PC_WARMUP ? "opwarmen" : "controle";
+    char lastTxt[40];
+    if (!dhtpc_ever) strlcpy(lastTxt, "nog niet", sizeof(lastTxt));
+    else if (dhtpc_state != PC_IDLE) strlcpy(lastTxt, "bezig", sizeof(lastTxt));
+    else snprintf(lastTxt, sizeof(lastTxt), "%lu s geleden", (millis() - dhtpc_last_end) / 1000UL);
+    p->printf("<tr><td class=\"label\">DHT22 power cycle (relais 3)<br><span style=\"font-size:11px;color:#888;\">%u mislukt op rij; auto na %d fouten</span></td>"
+      "<td class=\"value\" colspan=\"2\">%u keer &mdash; nu: %s &mdash; laatste: %s &nbsp; <a class=\"btn\" href=\"/dht_reset\">DHT22 nu resetten</a></td></tr>",
+      (unsigned)dhtpc_attempts, DHT_PC_TRIGGER_FAILS, (unsigned)dhtpc_total, pcst, lastTxt);
+  }
+  p->printf("<tr><td class=\"label\">DS18B20 gevonden</td><td class=\"value\" id=\"v-dsc\" colspan=\"2\">%d %s</td></tr>",
+    ds_count, ds_count == 0 ? "(RoomSense niet aangesloten?)" : "");
   p->printf("<tr><td class=\"label\">DS18B20 mislukte lezingen</td><td class=\"value\" colspan=\"2\">%u (sinds boot)</td></tr>", (unsigned)ds_fail_total);
   p->printf("<tr><td class=\"label\">Google-POST fouten</td><td class=\"value\" colspan=\"2\">%u (laatste duur %lu ms)</td></tr>", (unsigned)sheets_fail_total, sheets_last_ms);
   p->printf("<tr><td class=\"label\">Firmware</td><td class=\"value\" colspan=\"2\">v%s</td></tr>", VH_VERSION);
@@ -2325,12 +2369,13 @@ void handleStatus(AsyncWebServerRequest *request) {
         "if(g('v-p1diag'))g('v-p1diag').innerHTML=f(data.pu,0,'')+' / '+f(data.pv,0,'%');"
         "if(g('v-heap'))g('v-heap').textContent=data.v+' KB';"
         "if(g('v-lb'))g('v-lb').textContent=data.w+' KB';"
-        "if(g('v-t2'))g('v-t2').innerHTML=(data.e==null)?'n.v.t. (DHT22 uitgevallen)':data.e.toFixed(1)+' &deg;C';"
-        "if(g('v-h'))g('v-h').innerHTML=(data.f==null)?'n.v.t. (DHT22 uitgevallen)':data.f.toFixed(1)+' %';"
+        "if(g('v-t2'))g('v-t2').innerHTML=(data.e==null)?'n.v.t.':data.e.toFixed(1)+' &deg;C';"
+        "if(g('v-h'))g('v-h').innerHTML=(data.f==null)?'n.v.t.':data.f.toFixed(1)+' %';"
+        "if(g('v-plxt'))g('v-plxt').innerHTML=(data.plx_t==null)?'n.v.t.':data.plx_t.toFixed(1)+' &deg;C';"
         "if(g('v-dhts')){g('v-dhts').textContent=(data.B===0)?'OK':'UIT: '+data.B+' fouten op rij';g('v-dhts').style.color=(data.B===0)?'#2a9d2a':'#c00';}"
-        "if(g('v-dp'))g('v-dp').innerHTML=data.g.toFixed(1)+' &deg;C';"
+        "if(g('v-dp'))g('v-dp').innerHTML=(data.f==null)?'n.v.t.':data.g.toFixed(1)+' &deg;C';"
         "if(g('v-dsc'))g('v-dsc').textContent=data.x+(data.x===0?' (RoomSense niet aangesloten?)':'');"
-        "if(g('v-rt'))g('v-rt').innerHTML=(data.d==null)?'n.v.t.':data.d.toFixed(1)+' &deg;C';"
+        "if(g('v-rt'))g('v-rt').innerHTML='<b>'+((data.d==null)?'n.v.t.':data.d.toFixed(1)+' &deg;C')+'</b>';"
         "if(g('v-plx')&&data.plx_tx)g('v-plx').textContent=data.plx_tx;"
         "if(g('v-bsp'))g('v-bsp').textContent=data.j+' \u00b0C';"
         "if(g('sl-bsp')&&document.activeElement.id!=='sl-bsp')g('sl-bsp').value=data.j;"
