@@ -118,6 +118,8 @@ Niet bruikbaar met de NT10e: vochtigheid (NT150), externe sensoren (enkel met op
 - **Alarmen staan allemaal op Disabled** (Low Temp Limit, High Temp Limit, Filter Reminder). Voor de waarschuwingsmail (v1.18d) **Low Temp Limit** inschakelen, bv. 4 °C.
 - **Klok:** het invulveld "Set Date and Time" toont de tijd van de browser in Belgisch formaat (`dd-mm-jjjj, uu:mm:ss`); de Proliphix verwacht vermoedelijk een Amerikaans formaat, vandaar het gesukkel. Via de API (2.5.1, seconden) speelt het formaat geen rol.
 - **"US DST" staat aangevinkt:** de Proliphix verspringt dan volgens de **Amerikaanse** regels (2e zondag maart, 1e zondag november) i.p.v. de Europese (laatste zondag maart en oktober). Een paar weken per jaar loopt hij dan een uur verkeerd. Plan: US DST **uitvinken** en de controller de klok laten gelijkzetten (v1.18c), ook bij zomer-/wintertijd.
+- **Aangepast 29/11:** **US DST uit**, **Low Temp Limit 4 °C** aan (bewaard). High Temp Limit en Filter Reminder blijven uit.
+- **Webformulier General Settings:** het datumveld wordt altijd mee verstuurd en in Belgisch formaat geweigerd ("verkeerd formaat"), waardoor het hele formulier niet bewaard wordt. Omweg: vóór Submit het datumveld in Amerikaans formaat zetten (`11/29/2026, 21:25:00`), "Set Thermostat Time" uitgevinkt. De keuzelijst voor de alarmgrenzen loopt van 93 tot −34,5 °C (volledig bereik, per 0,5). US DST en alarmgrenzen hebben **geen OID** in de API: enkel via deze pagina.
 - **Klok via de API gelijkgezet (29/11, 21:20):** `POST /pdp` met `OID2.5.1=<unix-tijd + 3600>&submit=Submit` werkt; de Proliphix antwoordt met de geschreven waarde (`OID2.5.1=1795987216&`). Schrijven via de API is daarmee ook bevestigd.
 
 ## 7. Nog te weten
