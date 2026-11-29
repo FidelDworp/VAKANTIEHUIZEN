@@ -89,6 +89,8 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 ## 6. Open vragen
 
+- **Verwarming via de Proliphix-API i.p.v. relais** (plan 29/11, v1.18): de Proliphix blijft thermostaat met schema's en vorstbeveiliging, de controller overrulet het setpoint via het netwerk. Zie [PROLIPHIX](PROLIPHIX.md). Lukt dat, dan is het relais niet nodig (blijft plan B) en kan de port forwarding 8081 dicht.
+
 - **Shelly Plug op de voeding van de controller** (idee 27/11, zoals in de Sjalay): via de Shelly-app de controller van op afstand echt stroomloos maken en weer aanzetten, ook als hij niet meer reageert. Wist meteen ook een login-blokkering. Nog te beslissen en aan te kopen.
 
 - Dongle: geen vast IP mogelijk (geen IP-veld in de app, modem kan niet reserveren). Plan: de controller zoekt hem zelf via mDNS (`_hwenergy._tcp`), zie OVERDRACHT.
