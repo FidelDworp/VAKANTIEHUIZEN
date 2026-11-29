@@ -4,6 +4,9 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18f (29nov26) — branduren en alarmcode naar de Sheet
+- `/json` (enkel met Proliphix): **`plx_bu`** branduren (min, teller), **`plx_ck`** klok van de Proliphix nu (lokale tijd, s), **`plx_al`** alarmbits: 1 geen antwoord > 1 u · 2 laag-temperatuuralarm · 4 Off · 16 herstart < 1 u · 32 hold. Voor Apps Script **v1.4** (kolom Branduren + mails).
+
 ### v1.18e (29nov26) — verhuurperiodes en branduren op 0
 - `/advanced`, blok **Verhuurperiodes (Proliphix)**: de 20 "special days"-vakjes van de Proliphix (startdatum, aantal dagen, dagtype). **Toevoegen** (datum, 1–240 dagen, In/Out/Away; controle op overlap en vrije vakjes) en **verwijderen** (`/plx_sd_add`, `/plx_sd_del`, admin). De Proliphix schakelt zelf naar dat dagtype en daarna terug, telkens bij het begin van een schemablok.
 - Gelezen in 2 × 10 vakjes, in de minuutlezingen net na de uurlijkse detaillezing (nog steeds 1 verzoek tegelijk).
@@ -103,6 +106,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.4 (29/11) | Kolom 64 (BL) **Branduren (min)** = `plx_bu` (kop vanzelf bij de eerste POST). **Proliphix-mails** per huis met herstelmelding: geen antwoord > 1 u, laag-temperatuuralarm, Off, herstart, klok > 10 min fout, hold > 3 dagen (dan elke dag). `testPlxAlarm()` |
 | v1.3b (27/11) | Huisfilter begint op rij 1 (zwarte balk) i.p.v. de koprij: de filterknopjes staan niet meer in de kolomkoppen (die wrapten). Criterium = formule "koprij of gekozen huis" |
 | v1.3a (25/11) | Archief-functie: eerst vastgezette rijen/kolommen losmaken, archief overslaan als "Data" leeg is |
 | v1.3 (24/11) | Eindschema 63 kolommen A–BK per soort data, één Sheet voor alle huizen met huisfilter in C1, alarm per huis, `testYsermonde()`; overstap met `archiveerEnNieuweKoppen()` (oude rijen naar "Archief v1.2") |

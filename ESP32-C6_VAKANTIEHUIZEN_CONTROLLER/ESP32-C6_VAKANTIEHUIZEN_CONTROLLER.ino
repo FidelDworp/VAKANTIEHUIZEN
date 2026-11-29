@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18e — 29 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18f — 29 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18e: Proliphix-verhuurperiodes (special days: datum + dagen + dagtype, 20 vakjes) bekijken,
+// Huidige versie v1.18f: /json met Proliphix-branduren (plx_bu), klok (plx_ck) en alarmcode (plx_al) voor
+//   de Sheet-kolom "Branduren" en de waarschuwingsmails van Apps Script v1.4.
+// v1.18e: Proliphix-verhuurperiodes (special days: datum + dagen + dagtype, 20 vakjes) bekijken,
 //   toevoegen en verwijderen in /advanced; branduren-teller op 0 zetten.
 // v1.18d: Proliphix bedienen vanuit /advanced: Hold (vast setpoint, schema uit), alarmen wissen,
 //   klok gelijkzetten met de tijd van de browser.
@@ -133,7 +135,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18e"
+#define VH_VERSION "1.18f"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1705,6 +1707,18 @@ String plxJsonPart() {
   o += ",\"plx_st\":"; o += f ? plx_sbst : 0;
   o += ",\"plx_md\":"; o += f ? plx_mode : 0;
   o += ",\"plx_tx\":\""; o += plxStatusText(); o += "\"";
+  // v1.18f: voor de Sheet en de mails (Apps Script v1.4)
+  o += ",\"plx_bu\":"; if (plx_det_at && plx_usage >= 0) o += plx_usage; else o += "null";   // branduren (min, teller)
+  o += ",\"plx_ck\":";                                                                        // klok Proliphix nu (lokaal, s)
+  if (plx_det_at && plx_clock > 0) o += (long)(plx_clock + (long)((millis() - plx_det_at) / 1000UL)); else o += "null";
+  uint16_t al = 0;
+  unsigned long since = plx_last_ok ? millis() - plx_last_ok : millis() - boot_millis;
+  if (since > 3600000UL) al |= 1;                                   // 1: geen antwoord > 1 u
+  if (plx_det_at && plx_alarm[0] == 3) al |= 2;                     // 2: laag-temperatuuralarm van de Proliphix
+  if (f && plx_mode == 1) al |= 4;                                  // 4: Proliphix staat op Off (geen vorstbeveiliging!)
+  if (plx_det_at && plx_uptime >= 0 && plx_uptime + (long)((millis() - plx_det_at) / 1000UL) < 3600L) al |= 16;   // 16: herstart < 1 u geleden
+  if (f && plx_sbst == 2) al |= 32;                                 // 32: hold actief (herinnering na enkele dagen)
+  o += ",\"plx_al\":"; o += al;
   return o;
 }
 

@@ -1,5 +1,5 @@
 // ============================================================
-// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER - Google Apps Script v1.3b
+// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER - Google Apps Script v1.4
 // Ontvangt JSON-push van de vakantiehuis-controllers (ESP32-C6, één sketch voor
 // Sjalay en Ysermonde) en logt naar ÉÉN Google Sheet, tabblad "Data", voor alle huizen
 // (zelfde URL in /settings van elk huis). Huisfilter: keuzelijst in C1 (ALL of één huis),
@@ -24,6 +24,15 @@
 //                 Criterium = formule "koprij OF gekozen huis", zodat rij 2 altijd zichtbaar blijft.
 //                 Overstap: archiveerEnNieuweKoppen() eenmalig (oude rijen naar tabblad "Archief v1.2",
 //                 "Data" leeg met de nieuwe koppen). Grafieken op andere tabbladen opnieuw instellen.
+// v1.4 (29nov26): Proliphix-thermostaat (Ysermonde, sketch v1.18f):
+//                 - kolom 64 (BL) "Branduren (min)" = key plx_bu (teller van de Proliphix). De kop
+//                   wordt bij de eerste POST vanzelf geschreven (geen archief/nieuwe koppen nodig).
+//                 - waarschuwingsmails per huis (plxAlarmCheck), elk met herstelmelding:
+//                   geen antwoord > 1 u, laag-temperatuuralarm, Proliphix op Off, herstart
+//                   (stroomonderbreking?), klok meer dan PLX_CLOCK_MAX_MIN fout (plx_ck vs. Brusselse
+//                   tijd), hold langer dan PLX_HOLD_DAYS dagen (herinnering elke dag).
+//                 Na het plakken: Implementeren -> Implementaties beheren -> potlood -> Versie: Nieuwe
+//                 versie -> Implementeren (zelfde URL). Test: testPlxAlarm() (huis "TEST").
 //                 Ontbrekende keys (oudere sketch, functie niet aanwezig) -> lege cel.
 //                 Kolommen worden uit één tabel (COLUMNS) opgebouwd: kop, key, notatie, breedte.
 //                 Eén Sheet voor alle huizen: keuzelijst in C1 (ALL + elke room-naam die ooit
@@ -51,7 +60,7 @@ const HEADER_ROWS = 2;      // Rij 1 = keuzelijst (C1) + titel (D1), Rij 2 = kol
 const SHEET_NAME  = "Data"; // naam van het tabblad met de logrijen
 const FILTER_CELL = "C1";   // keuzelijst huisfilter (boven de kolom "Kamer")
 const ROOM_COL    = 3;      // kolom C = Kamer (room-naam van de controller)
-const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.3b";
+const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.4";
 // ============================================================
 
 // null/undefined (ongeldige of ontbrekende meting) -> lege cel; anders de waarde (0 blijft 0)
@@ -157,8 +166,10 @@ const COLUMNS = [
   { h: "DS count",       w: 55,  val: function (d) { return d.x || 0; } },                                // BI x
   { h: "DHT reeks",      w: 55,  val: k_("B") },                                                          // BJ B
   { h: "DHT fouten",     w: 55,  val: k_("C") },                                                          // BK C
+  // ---- 9. v1.4: Proliphix ----
+  { h: "Branduren (min)", w: 70, val: k_("plx_bu") },                                                     // BL plx_bu
 ];
-const NUM_COLS = COLUMNS.length;  // 63 = A..BK
+const NUM_COLS = COLUMNS.length;  // 64 = A..BL
 
 function getLogSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -180,10 +191,20 @@ function doPost(e) {
 
     const row = COLUMNS.map(function (c) { return c.val(data, timestamp); });
     sheet.appendRow(row);
+    // v1.4: kop van een nieuwe kolom vanzelf invullen (rij 2), zonder het blad opnieuw op te bouwen
+    try {
+      const hc = sheet.getRange(2, NUM_COLS);
+      if (!hc.getValue() && sheet.getRange(2, 1).getValue() === COLUMNS[0].h) {
+        hc.setValue(COLUMNS[NUM_COLS - 1].h).setFontSize(10).setFontColor("#ffffff").setBackground("#000000")
+          .setHorizontalAlignment("center").setVerticalAlignment("middle").setWrap(true);
+        sheet.setColumnWidth(NUM_COLS, COLUMNS[NUM_COLS - 1].w || 60);
+      }
+    } catch (err) { Logger.log("Kop fout: " + err); }
     sheet.getRange(sheet.getLastRow(), 1, 1, NUM_COLS).setNumberFormats([colFormats_()]);
 
     // vorstalarm per mail; een fout hier mag het loggen nooit stoppen
     try { sjalayAlarmCheck(data); } catch (err) { Logger.log("Alarm fout: " + err); }
+    try { plxAlarmCheck(data); } catch (err) { Logger.log("Proliphix-alarm fout: " + err); }   // v1.4
 
     // MAX_ROWS bewaking: verwijder oudste datarij als limiet overschreden
     if (sheet.getLastRow() - HEADER_ROWS > MAX_ROWS) {
@@ -379,6 +400,99 @@ function sjalayAlarmCheck(data) {
   }
 }
 
+// ---------- 1b) v1.4: Proliphix-thermostaat (enkel als de POST plx_al bevat) ----------
+// plx_al bits (sketch v1.18f): 1 geen antwoord > 1 u, 2 laag-temperatuuralarm, 4 Off, 16 herstart < 1 u, 32 hold.
+const PLX_CLOCK_MAX_MIN = 10;   // klok meer dan zoveel minuten fout -> mail
+const PLX_HOLD_DAYS     = 3;    // hold langer dan zoveel dagen -> herinnering (daarna elke 24 u)
+const PLX_EVENTS = [
+  { id: 'plx_nores', bit: 1,  repeatH: ALARM_PAUSE_H,
+    on: 'Proliphix antwoordt niet', onTxt: 'De controller krijgt al meer dan een uur geen antwoord van de Proliphix-thermostaat (netwerk, stroom of toestel?). De Proliphix regelt zelf verder als hij nog stroom heeft.',
+    off: 'Proliphix antwoordt weer', offTxt: 'De Proliphix-thermostaat antwoordt weer.' },
+  { id: 'plx_low',   bit: 2,  repeatH: ALARM_PAUSE_H,
+    on: 'Proliphix: laag-temperatuuralarm', onTxt: 'De Proliphix meldt een laag-temperatuuralarm (onder zijn ingestelde grens): vorstgevaar.',
+    off: 'Proliphix: laag-temperatuuralarm voorbij', offTxt: 'Het laag-temperatuuralarm van de Proliphix is voorbij.' },
+  { id: 'plx_off',   bit: 4,  repeatH: ALARM_PAUSE_H,
+    on: 'Proliphix staat op OFF', onTxt: 'De Proliphix staat op Off: er is GEEN vorstbeveiliging. Zet hem terug op Heat (webpagina van de Proliphix, Status & Control).',
+    off: 'Proliphix staat weer op Heat', offTxt: 'De Proliphix staat niet meer op Off.' },
+  { id: 'plx_boot',  bit: 16, repeatH: 0,
+    on: 'Proliphix is herstart', onTxt: 'De Proliphix is minder dan een uur geleden herstart: mogelijk een stroomonderbreking in het huis. Kijk na of zijn klok en schema nog kloppen (/advanced -> Proliphix-details).',
+    off: null, offTxt: null }
+];
+function plxAlarmCheck(data) {
+  if (data.plx_al === undefined || data.plx_al === null) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const now = Date.now();
+    const house = String(data.room || '?');
+    const rk = roomKey_(house) + '_';
+    const al = Number(data.plx_al) || 0;
+    const info = '\n\nThermostaat: ' + (data.plx_t === null || data.plx_t === undefined ? '—' : alarmFmt_(Number(data.plx_t))) +
+                 ', setpoint ' + (data.plx_sp === null || data.plx_sp === undefined ? '—' : alarmFmt_(Number(data.plx_sp))) +
+                 ', status: ' + (data.plx_tx || '?') + '\nTijdstip: ' + alarmNow_();
+
+    PLX_EVENTS.forEach(function (ev) {
+      const isOn = (al & ev.bit) !== 0;
+      const active = props.getProperty(rk + 'al_' + ev.id) === '1';
+      const last = Number(props.getProperty(rk + 'last_' + ev.id) || 0);
+      if (isOn) {
+        if (!active || (ev.repeatH > 0 && (now - last) >= ev.repeatH * 3600 * 1000)) {
+          alarmSend_('⚠️ ' + house + ': ' + ev.on, ev.onTxt + info);
+          props.setProperty(rk + 'al_' + ev.id, '1');
+          props.setProperty(rk + 'last_' + ev.id, String(now));
+        }
+      } else if (active) {
+        if (ev.off) alarmSend_('✅ ' + house + ': ' + ev.off, ev.offTxt + info);
+        props.deleteProperty(rk + 'al_' + ev.id);
+        props.deleteProperty(rk + 'last_' + ev.id);
+      }
+    });
+
+    // hold: herinnering na PLX_HOLD_DAYS dagen, daarna elke 24 u
+    if (al & 32) {
+      let since = Number(props.getProperty(rk + 'hold_since') || 0);
+      if (!since) { since = now; props.setProperty(rk + 'hold_since', String(now)); }
+      const last = Number(props.getProperty(rk + 'hold_last') || 0);
+      if (now - since >= PLX_HOLD_DAYS * 86400 * 1000 && (now - last) >= 24 * 3600 * 1000) {
+        const days = Math.floor((now - since) / 86400000);
+        alarmSend_('🔔 ' + house + ': Proliphix staat al ' + days + ' dagen op hold',
+          'De Proliphix staat al ' + days + ' dagen op hold (vast setpoint, schema uit). Vergeten "terug naar schema"? ' +
+          'Dat kan op /advanced van de controller.' + info);
+        props.setProperty(rk + 'hold_last', String(now));
+      }
+    } else if (props.getProperty(rk + 'hold_since')) {
+      props.deleteProperty(rk + 'hold_since');
+      props.deleteProperty(rk + 'hold_last');
+    }
+
+    // klok: plx_ck = lokale tijd van de Proliphix (s sinds 1970, als UTC gelezen) vs. Brusselse tijd nu
+    if (data.plx_ck !== undefined && data.plx_ck !== null) {
+      const loc = Utilities.formatDate(new Date(now), ALARM_TZ, "yyyy-MM-dd'T'HH:mm:ss");
+      const p = loc.split(/[-T:]/).map(Number);
+      const localSec = Date.UTC(p[0], p[1] - 1, p[2], p[3], p[4], p[5]) / 1000;
+      const diffMin = Math.round((Number(data.plx_ck) - localSec) / 60);
+      const active = props.getProperty(rk + 'al_plx_clock') === '1';
+      const last = Number(props.getProperty(rk + 'last_plx_clock') || 0);
+      if (Math.abs(diffMin) > PLX_CLOCK_MAX_MIN) {
+        if (!active || (now - last) >= 24 * 3600 * 1000) {
+          alarmSend_('⚠️ ' + house + ': klok Proliphix ' + Math.abs(diffMin) + ' min ' + (diffMin < 0 ? 'achter' : 'voor'),
+            'De klok van de Proliphix loopt ' + Math.abs(diffMin) + ' minuten ' + (diffMin < 0 ? 'achter' : 'voor') +
+            ', dus zijn schema schakelt op het verkeerde uur (zomer-/wintertijd?). Gelijkzetten: /advanced -> Proliphix-details -> Klok -> gelijkzetten.' + info);
+          props.setProperty(rk + 'al_plx_clock', '1');
+          props.setProperty(rk + 'last_plx_clock', String(now));
+        }
+      } else if (active && Math.abs(diffMin) <= PLX_CLOCK_MAX_MIN / 2) {
+        alarmSend_('✅ ' + house + ': klok Proliphix weer juist', 'De klok van de Proliphix staat weer juist.' + info);
+        props.deleteProperty(rk + 'al_plx_clock');
+        props.deleteProperty(rk + 'last_plx_clock');
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // ---------- 2) "geen data"-controle (tijd-trigger, elk uur), per huis ----------
 function sjalayNoDataCheck() {
   const lock = LockService.getScriptLock();
@@ -528,7 +642,7 @@ function setupHeaders() {
   sheet.setFrozenColumns(1);
   rebuildRoomList();                         // keuzelijst uit de bestaande data (bv. "Sjalay")
   sheet.getRange(FILTER_CELL).setValue("ALL");
-  Logger.log("Headers aangemaakt: " + NUM_COLS + " kolommen (A t/m BK). MAX_ROWS = " + MAX_ROWS);
+  Logger.log("Headers aangemaakt: " + NUM_COLS + " kolommen (A t/m BL). MAX_ROWS = " + MAX_ROWS);
 }
 
 // ============================================================
@@ -551,6 +665,14 @@ function testYsermonde() {
     pk: 380, pl: 2650, pm: 231.4, pn: null, po: null, pp: 1.85, pq: null, pr: null,
     ps: 456.789, pt: 261124230500, pu: 2, pv: 78, wa: 2
   });
+}
+// v1.4: simuleert Proliphix-alarmen voor huis "TEST" (Off + laag-temp + herstart + klok 20 min achter):
+// 4 mails. Daarna resetAlarmState() en de testrij verwijderen.
+function testPlxAlarm() {
+  const loc = Utilities.formatDate(new Date(), ALARM_TZ, "yyyy-MM-dd'T'HH:mm:ss").split(/[-T:]/).map(Number);
+  const ck = Date.UTC(loc[0], loc[1] - 1, loc[2], loc[3], loc[4], loc[5]) / 1000 - 20 * 60;
+  doPostTest_({ room: "TEST", a: 100, d: 3.5, plx_ok: 1, plx_t: 3.5, plx_sp: 5.0, plx_st: 1, plx_tx: "volgt schema",
+                plx_bu: 1234, plx_ck: ck, plx_al: 2 | 4 | 16 });
 }
 function doPostTest_(obj) {
   const result = doPost({ postData: { contents: JSON.stringify(obj) } });
