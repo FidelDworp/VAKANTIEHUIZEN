@@ -1,6 +1,6 @@
 # Proliphix-koppeling (Ysermonde) — plan v1.18
 
-*Plan 29/11/2026. Terminal-test geslaagd 29/11 (§6). **Geïmplementeerd in v1.18** (29/11); testen op het Ysermonde-bord (§8).*
+*Plan 29/11/2026. Terminal-test geslaagd 29/11 (§6). **Geïmplementeerd in v1.18** (29/11), **getest 29/11 met v1.18b:** schuiver 14 °C → Proliphix op 14 °C; "terug naar schema" → terug 5 °C.*
 
 ## 1. Idee
 
