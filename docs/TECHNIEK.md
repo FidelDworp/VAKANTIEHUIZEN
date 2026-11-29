@@ -102,6 +102,7 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `H` | CO2 (ppm), SCD41 (gepland v1.18) | CO2 |
 | `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.19) | Vocht-bron |
 | `J` / `K` | Verwarming / SWW-boiler aanwezig | Verwarming / SWW-boiler |
+| `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx` | v1.18, enkel met Proliphix: vers (0/1), temp en setpoint (°C), schemastatus (1 schema, 2 hold, 3 override), modus, statustekst. Dan ook `d` = Proliphix-temp (null als ouder dan 3 min), `b` = Proliphix verwarmt, `y` = Proliphix-setpoint | – (niet gelogd) |
 | `pa` | P1-status: 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data (waarden `null` als ouder dan 60 s) | P1 status |
 | `pb` / `pc` `pd` `pe` | Vermogen totaal / L1–L3 (W, negatief = injectie) | Vermogen / L1–L3 |
 | `pf` / `pg` | Afname dag (T1) / nacht (T2) (kWh) | Afname dag / nacht |

@@ -4,6 +4,14 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18 (29nov26) — Proliphix-koppeling (Ysermonde)
+- Verwarming via de **web-API van een Proliphix-thermostaat** i.p.v. relais 1. Plan en API: [PROLIPHIX](PROLIPHIX.md).
+- `/settings`: **Verwarming via** Proliphix (standaard) / Relais 1, **Proliphix IP**, gebruiker, wachtwoord (geheim, `***` in de export). **Zonder Proliphix-IP regelt relais 1 zoals voorheen** (Sjalay ongewijzigd).
+- Elke 60 s één leesverzoek (temp, setpoint, verwarmt, schemastatus, modus, periode) vanuit `loop()`. Bij 401 één keer opnieuw.
+- Schuiver 🔥 = setpoint naar de Proliphix (**override** tot het volgende schemablok), minstens 5 °C. Nieuw adres **`/plx_schedule`** (knop "terug naar schema", landingspagina en `/advanced`). De controller zet de Proliphix nooit op Off.
+- Relais 1 blijft in rust; `heating_on` (`b`) = Proliphix verwarmt, `d` = Proliphix-temperatuur (null als ouder dan 3 min), `y` = Proliphix-setpoint. Sheet ongewijzigd. Nieuwe `/json`-sleutels `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx`.
+- `/advanced`: rij Proliphix (status, OK/fouten, laatste HTTP-code, laatste opdracht); Auto/Handmatig-relais verborgen. Broodkruimel `PLX`.
+
 ### v1.17 (28nov26) — config terugzetten
 - `/settings` → "Configuratie bewaren" → **Terugzetten**: configbestand kiezen; de browser leest het, toont een voorbeeld (met waarschuwing als het van een andere room komt) en stuurt na bevestiging de instellingen als `sleutel<TAB>waarde`-regels naar **`POST /config_restore`** (admin). Geen JSON-bibliotheek op de controller.
 - De controller schrijft elke sleutel met het juiste type uit de labeltabel (nieuwe kolom `rt` in `CFG_LABELS`: bool, int, uchar, float, tekst) en herstart na 3 s. Werkt ook met bestanden van v1.16.

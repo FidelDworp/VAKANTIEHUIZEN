@@ -1,6 +1,6 @@
 # Proliphix-koppeling (Ysermonde) — plan v1.18
 
-*Plan opgemaakt 29/11/2026. Terminal-test geslaagd 29/11 (§6). Nog geen code: wacht op GO.*
+*Plan 29/11/2026. Terminal-test geslaagd 29/11 (§6). **Geïmplementeerd in v1.18** (29/11); testen op het Ysermonde-bord (§8).*
 
 ## 1. Idee
 
@@ -53,7 +53,7 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 
 | Sleutel | Inhoud | Standaard |
 |---|---|---|
-| `plx_on` | Verwarming via: Relais / **Proliphix** | Relais (de Sjalay verandert niet) |
+| `heat_via` | Verwarming via: **Proliphix** / Relais 1 | Proliphix; maar **zonder `plx_ip` regelt relais 1** (de Sjalay verandert dus niet) |
 | `plx_ip` | IP:poort van de Proliphix | leeg (Ysermonde: `192.168.20.30`, poort bevestigen) |
 | `plx_user` | gebruiker | `admin` |
 | `plx_pass` | wachtwoord (geheim) | leeg |
@@ -65,7 +65,7 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 - **Landingspagina:** Proliphix-temperatuur, setpoint, 🔥 verwarmt ja/nee, en de status **Schema / Override / Hold**, met een knop "Terug naar schema".
 - **Geen antwoord:** dan staat er "Proliphix onbereikbaar" en worden de laatste waarden grijs. De Proliphix regelt intussen zelf verder.
 
-**Nieuwe `/json`-sleutels:** `plx_t` (°C), `plx_sp` (°C), `plx_st` (1/2/3), `plx_ok` (0/1). Sheet: kolom voor `plx_t`, af te spreken. De eigen sensoren van de controller blijven apart gelogd.
+**`/json` en Sheet (zoals gebouwd):** met Proliphix is `d` (Temp1) de Proliphix-temperatuur (null als ouder dan 3 min), `b` (HEAT) = Proliphix verwarmt, `y` (Set) = Proliphix-setpoint. De Sheet hoeft dus niet te veranderen. Extra sleutels: `plx_ok` (0/1), `plx_t`, `plx_sp` (°C), `plx_st` (1 schema, 2 hold, 3 override), `plx_md` (modus), `plx_tx` (statustekst). DHT22/DS18B20 van de controller blijven in hun eigen kolommen.
 
 **/advanced:** een rij "Proliphix" met de laatste geslaagde leesactie en het aantal fouten.
 
@@ -84,6 +84,18 @@ Verwacht antwoord, bijvoorbeeld: `OID4.1.13=684&OID4.1.5=680&OID4.1.2=2&OID4.1.9
 - **Geen aanhalingstekens** rond `GEBRUIKER:WACHTWOORD` als het wachtwoord enkel letters/cijfers bevat. Een Mac maakt soms "slimme" krulletjes (‘ ’ ” ) en die ziet curl als deel van de login → 401. Blijft Terminal hangen op `dquote>`: Ctrl-C.
 
 **Resultaat 29/11** (Ysermonde, van buitenaf, poort 80): `OID4.1.13=518&OID4.1.5=410&OID4.1.2=2&OID4.1.9=1&OID4.1.1=2&OID4.1.12=2&` = 11,0 °C, setpoint 5,0 °C, verwarmt niet, status Normaal (schema), modus Heat, schemablok Dag. De OID's werken dus op deze firmware.
+
+## 8. Testen (v1.18)
+
+1. OTA `bin/…_v1.18.ino.bin` op het Ysermonde-bord.
+2. `/settings`: Verwarming via **Proliphix**, IP, gebruiker, wachtwoord → Opslaan.
+   - **Thuis** (bord in Zarlardinge): het **publieke IP** van Ysermonde (poort 80 staat open). Lezen en setpoint werken dan over het internet.
+   - ⚠️ **Zolang het publieke IP ingevuld staat: geen configbestand exporteren naar de repo** (het IP staat dan in het bestand). Na de test, of vóór vertrek: IP vervangen door `192.168.20.30`.
+   - **Ter plaatse:** `192.168.20.30` (na YSERMONDE §5 stap 4–5).
+3. `/advanced` → rij **Proliphix**: "volgt schema", OK-teller loopt elke minuut op. Landingspagina: temperatuur = die van de Proliphix.
+4. Schuiver op bv. 8 °C → na een paar s "tijdelijk aangepast" + knop "terug naar schema"; op de Proliphix-webpagina staat het setpoint ook op 8 °C (Override).
+5. **Terug naar schema** → status "volgt schema", setpoint terug op dat van het schema (5 °C).
+6. Sheet: rij Ysermonde met Temp1 = Proliphix-temperatuur en Set = Proliphix-setpoint.
 
 ## 7. Nog te weten
 

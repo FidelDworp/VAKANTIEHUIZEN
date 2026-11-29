@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.17 — 28 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18 — 29 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.17: config terugzetten (/settings -> "Terugzetten": bestand kiezen, voorbeeld, bevestigen).
+// Huidige versie v1.18: verwarming via de web-API van een Proliphix-thermostaat (Ysermonde) i.p.v. relais 1
+//   (standaard; zonder Proliphix-IP blijft het relais regelen, zoals in de Sjalay). Zie docs/PROLIPHIX.md.
+// v1.17: config terugzetten (/settings -> "Terugzetten": bestand kiezen, voorbeeld, bevestigen).
 // v1.16: config-export /config.json (alle NVS-instellingen met label, in de volgorde van /settings).
 // v1.15: instelbare login (digest) voor port forwarding (zie docs/TECHNIEK.md §10).
 // ----------------------------------------------------------------------------
@@ -68,6 +70,10 @@ const CfgLabel CFG_LABELS[] = {
   {"pixels_num",    "Aantal pixels", 's', 'i'},
   {"gas_url",       "Google Script-URL", 's', 's'},
   {"p1_ip",         "HomeWizard P1 IP", 's', 's'},
+  {"heat_via",      "Verwarming via (0 = Proliphix, 1 = relais 1)", 's', 'i'},
+  {"plx_ip",        "Proliphix IP[:poort] (leeg = relais 1)", 's', 's'},
+  {"plx_user",      "Proliphix gebruiker", 's', 's'},
+  {"plx_pass",      "Proliphix wachtwoord", 'x', '-'},
   {"sheets_min",    "Sheets-interval (min)", 's', 'i'},
   {"au_user",       "Login gebruikersnaam", 's', 's'},
   {"au_pass",       "Login wachtwoord", 'x', '-'},
@@ -198,9 +204,9 @@ bool dew_enabled = true;
 
 // v1.5 broodkruimel: laatste fase in RTC-geheugen (overleeft software-/watchdogherstart, niet power-on)
 enum Stage : uint8_t { STG_IDLE = 0, STG_WIFI, STG_PIR, STG_PIX, STG_SHELLY, STG_DHT, STG_DS,
-                       STG_HEAT, STG_SWW, STG_POST, STG_CRASH, STG_OTA, STG_SET, STG_DHTPW, STG_P1, STG_COUNT };
+                       STG_HEAT, STG_SWW, STG_POST, STG_CRASH, STG_OTA, STG_SET, STG_DHTPW, STG_P1, STG_PLX, STG_COUNT };
 const char* const STAGE_NAMES[STG_COUNT] = { "IDLE", "WIFI", "PIR", "PIX", "SHELLY", "DHT", "DS",
-                                             "HEAT", "SWW", "POST", "CRASH", "OTA", "SET", "DHTPW", "P1" };
+                                             "HEAT", "SWW", "POST", "CRASH", "OTA", "SET", "DHTPW", "P1", "PLX" };
 #define RTC_MAGIC 0xA55A1507UL
 RTC_NOINIT_ATTR uint32_t rtc_magic;
 RTC_NOINIT_ATTR uint8_t rtc_stage;
@@ -304,6 +310,31 @@ uint8_t p1_status = 2;            // 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 
 unsigned long p1_last_ok = 0, p1_last_try = 0;
 int p1_last_code = 0;
 uint32_t p1_fail_total = 0, p1_ok_total = 0;
+
+// v1.18: Proliphix-thermostaat (Ysermonde). De Proliphix blijft de thermostaat (meet, regelt, schema's,
+// vorstbeveiliging); de controller leest hem elke minuut uit en overrulet het setpoint (docs/PROLIPHIX.md).
+int  heat_via = 0;                // 0 = Proliphix (standaard), 1 = relais 1. Zonder plx_ip: altijd relais 1
+char plx_ip[40]   = "";           // IP[:poort] van de Proliphix; leeg = geen Proliphix
+char plx_user[24] = "admin";
+char plx_pass[40] = "";
+#define PLX_POLL_MS   60000UL     // 1 leesverzoek per minuut (meer verdraagt de Proliphix niet goed)
+#define PLX_STALE_MS  (3UL * 60000UL)   // waarden ouder dan 3 min -> onbekend
+#define PLX_GAP_MS    1500UL      // pauze na een schrijfactie voor de controle-lezing (API: >= 1 s)
+float plx_t = NAN, plx_sp = NAN;  // kamertemp en setpoint (°C)
+int plx_hvac = 0;                 // 4.1.2 thermHvacState: 2 uit, 3-5 verwarmt
+int plx_sbst = 0;                 // 4.1.9 thermSetbackStatus: 1 schema, 2 hold, 3 override
+int plx_mode = 0;                 // 4.1.1 thermHvacMode: 1 Off, 2 Heat, 3 Cool, 4 Auto (enkel gelezen)
+int plx_period = 0;               // 4.1.12 thermActivePeriod
+uint8_t plx_res = 2;              // 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldig antwoord, 4 login geweigerd
+int plx_last_code = 0;
+unsigned long plx_last_ok = 0, plx_next_at = 0;
+uint32_t plx_ok_total = 0, plx_fail_total = 0;
+volatile int  plx_pend_sp10 = 0;  // te versturen setpoint (tiende °F), 0 = niets
+volatile bool plx_pend_sched = false;   // "terug naar schema" versturen
+uint8_t plx_pend_tries = 0;
+char plx_last_cmd[48] = "";       // laatste opdracht + resultaat (voor /advanced)
+inline bool plxActive() { return feat_heat && heat_via == 0 && plx_ip[0] != 0; }
+inline bool plxFresh()  { return plx_last_ok != 0 && millis() - plx_last_ok < PLX_STALE_MS; }
 int sheets_last_code = 0;         // laatste HTTP-resultaatcode (0 = nog niet geprobeerd)
 unsigned long sheets_last_post = 0;  // millis() van laatste poging
 int sheets_interval_min = 5;      // instelbaar in Settings (1-60 min), default 5 — PIR-telvenster volgt deze waarde
@@ -812,6 +843,18 @@ void readAllSensors() {
 //   1) geforceerd UIT zodra room_temp de bovengrens van de setpoint-slider bereikt
 //   2) geforceerd UIT bij onbetrouwbare temperatuurdata (room_temp_reliable == false)
 void updateHeatingLogic() {
+  // v1.18: met Proliphix regelt die zelf; relais 1 blijft in rust, heating_on = "Proliphix verwarmt"
+  // (zo blijven duty-cyclus, /json en de Sheet-kolom HEAT kloppen).
+  if (plxActive()) {
+    setRelay(false);
+    bool on = plxFresh() && plx_hvac >= 3 && plx_hvac <= 5;
+    if (plxFresh() && !isnan(plx_sp)) effective_setpoint = plx_sp;
+    if (on != heating_on) {
+      heating_on = on;
+      Serial.printf("[PLX] verwarmt -> %s\n", heating_on ? "JA" : "NEE");
+    }
+    return;
+  }
   bool new_state;
   if (heating_auto) {
     effective_setpoint = dew_enabled ? max((float)heating_setpoint, dew + dew_margin) : (float)heating_setpoint;
@@ -1407,6 +1450,124 @@ uint32_t getCrashCount() {
 // Auto/Handmatig-togglestatus en hysterese (enkel wijzigbaar via Settings, wat toch al
 // een herstart+redirect veroorzaakt), en per-sensor-detail van niet-toegewezen
 // DS18B20's. Die informatie blijft wel zichtbaar bij het laden van de pagina zelf.
+// ============== v1.18: PROLIPHIX-THERMOSTAAT (web-API, OID's) ==============
+// Lezen: POST /get "OID4.1.13=&...", antwoord "OID4.1.13=684&...". Schrijven: POST /pdp "OID4.1.5=680&submit=Submit".
+// HTTP Basic-login. Temperaturen altijd in tiende graden Fahrenheit. Alles vanuit loop(), nooit vanuit een webhandler.
+int plxC2F10(float c) { return (int)lroundf(c * 18.0f + 320.0f); }
+float plxF102C(int f) { return ((float)f / 10.0f - 32.0f) / 1.8f; }
+
+// Eén POST; bij 401 één keer opnieuw (de Proliphix vraagt 20 min na de laatste toegang opnieuw de login).
+int plxPost(const char *path, const String &body, String &out) {
+  String url = String("http://") + plx_ip + path;
+  int code = -1;
+  for (int attempt = 0; attempt < 2; attempt++) {
+    WiFiClient client;
+    HTTPClient http;
+    http.setConnectTimeout(1500);
+    http.setTimeout(3000);
+    if (!http.begin(client, url)) return -1;
+    http.setAuthorization(plx_user, plx_pass);
+    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    code = http.POST(body);
+    if (code == 200) out = http.getString();
+    http.end();
+    if (code != 401) break;
+  }
+  return code;
+}
+
+// Waarde van "OIDx.y.z=" uit het antwoord; false als ze ontbreekt of FAILEDn is.
+// De '=' hoort bij de sleutel, zodat OID4.1.1 niet matcht in OID4.1.12.
+static bool plxVal(const String &b, const char *oid, int &v) {
+  String k = String(oid) + "=";
+  int i = b.indexOf(k);
+  if (i < 0) return false;
+  i += k.length();
+  if (i >= (int)b.length()) return false;
+  char c = b[i];
+  if (!(c == '-' || (c >= '0' && c <= '9'))) return false;   // bv. FAILED6
+  v = b.substring(i).toInt();
+  return true;
+}
+
+void pollProliphix() {
+  if (!plxActive()) { plx_res = 2; return; }
+  if (ap_mode_active || WiFi.status() != WL_CONNECTED) return;
+  if (plx_next_at != 0 && (long)(millis() - plx_next_at) < 0) return;
+  setStage(STG_PLX);
+  String resp;
+
+  // 1) openstaande opdracht van de webpagina (laatste waarde wint)
+  if (plx_pend_sched || plx_pend_sp10 != 0) {
+    bool sched = plx_pend_sched;
+    int sp10 = plx_pend_sp10;
+    String body = sched ? String("OID4.1.9=1&submit=Submit") : (String("OID4.1.5=") + sp10 + "&submit=Submit");
+    int code = plxPost("/pdp", body, resp);
+    plx_last_code = code;
+    bool ok = (code == 200 && resp.indexOf("FAILED") < 0);
+    if (ok || ++plx_pend_tries >= 3) {
+      if (sched) plx_pend_sched = false;
+      if (plx_pend_sp10 == sp10) plx_pend_sp10 = 0;   // intussen geen nieuwe waarde gekozen
+      plx_pend_tries = 0;
+    }
+    if (sched) snprintf(plx_last_cmd, sizeof(plx_last_cmd), "terug naar schema: %s", ok ? "OK" : "MISLUKT");
+    else snprintf(plx_last_cmd, sizeof(plx_last_cmd), "setpoint %.1f °C: %s", plxF102C(sp10), ok ? "OK" : "MISLUKT");
+    Serial.printf("[PLX] %s (HTTP %d) %s\n", plx_last_cmd, code, ok ? "" : resp.c_str());
+    if (!ok) plx_fail_total++;
+    plx_next_at = millis() + PLX_GAP_MS;   // daarna meteen opnieuw lezen
+    if (plx_next_at == 0) plx_next_at = 1;
+    return;
+  }
+
+  // 2) uitlezen: temp, setpoint, verwarmt, schemastatus, modus, periode
+  int code = plxPost("/get", "OID4.1.13=&OID4.1.5=&OID4.1.2=&OID4.1.9=&OID4.1.1=&OID4.1.12=", resp);
+  plx_last_code = code;
+  plx_next_at = millis() + PLX_POLL_MS;
+  if (plx_next_at == 0) plx_next_at = 1;
+  if (code != 200) { plx_res = (code == 401) ? 4 : 1; plx_fail_total++; return; }
+  int t, sp, hv;
+  if (!plxVal(resp, "OID4.1.13", t) || !plxVal(resp, "OID4.1.5", sp) || !plxVal(resp, "OID4.1.2", hv)) {
+    plx_res = 3; plx_fail_total++;
+    Serial.printf("[PLX] ongeldig antwoord: %s\n", resp.c_str());
+    return;
+  }
+  int sb = 0, md = 0, pr = 0;
+  plxVal(resp, "OID4.1.9", sb); plxVal(resp, "OID4.1.1", md); plxVal(resp, "OID4.1.12", pr);
+  plx_t = plxF102C(t);
+  plx_sp = plxF102C(sp);
+  plx_hvac = hv; plx_sbst = sb; plx_mode = md; plx_period = pr;
+  plx_res = 0;
+  plx_last_ok = millis();
+  plx_ok_total++;
+  // schuiver volgt het echte setpoint (enkel in RAM, niet in NVS), tenzij er nog een opdracht wacht
+  if (plx_pend_sp10 == 0) heating_setpoint = constrain((int)lroundf(plx_sp), heat_min, 30);
+  updateHeatingLogic();
+}
+
+// Tekst voor de schemastatus
+const char* plxStatusText() {
+  if (!plxFresh()) return plx_res == 4 ? "login geweigerd" : (plx_res == 3 ? "ongeldig antwoord" : "onbereikbaar");
+  if (plx_mode == 1) return "staat UIT (Off)";
+  if (plx_sbst == 3) return "tijdelijk aangepast";
+  if (plx_sbst == 2) return "vast (hold)";
+  return "volgt schema";
+}
+
+// ,"plx_..." in /json (enkel als de Proliphix actief is)
+String plxJsonPart() {
+  if (!plxActive()) return "";
+  String o;
+  bool f = plxFresh();
+  char b[24];
+  o += ",\"plx_ok\":"; o += f ? "1" : "0";
+  o += ",\"plx_t\":";  if (f && !isnan(plx_t))  { snprintf(b, sizeof(b), "%.1f", plx_t);  o += b; } else o += "null";
+  o += ",\"plx_sp\":"; if (f && !isnan(plx_sp)) { snprintf(b, sizeof(b), "%.1f", plx_sp); o += b; } else o += "null";
+  o += ",\"plx_st\":"; o += f ? plx_sbst : 0;
+  o += ",\"plx_md\":"; o += f ? plx_mode : 0;
+  o += ",\"plx_tx\":\""; o += plxStatusText(); o += "\"";
+  return o;
+}
+
 // ============== v1.14: HOMEWIZARD P1-METER ==============
 // Getal na "key": in platte JSON; NAN als de key ontbreekt of null is. 'from'/'to' beperken het zoekgebied.
 static float jsonNum(const String &s, const char *key, int from = 0, int to = -1) {
@@ -1541,17 +1702,23 @@ String getJSON() {
   pon[pixels_num < MAX_PIXELS ? pixels_num : MAX_PIXELS] = '\0';
   char pixAan[MAX_PIXELS + 3];
   snprintf(pixAan, sizeof(pixAan), "P=%s", pon);  // "P="-prefix: appendRow() in Sheets bewaart zo leidende nullen
+  // v1.18: met Proliphix is "d" (kamertemp van de regeling) de Proliphix-temperatuur, null als onbekend
+  char d_s[12];
+  if (plxActive()) {
+    if (plxFresh() && !isnan(plx_t)) snprintf(d_s, sizeof(d_s), "%.1f", plx_t);
+    else strlcpy(d_s, "null", sizeof(d_s));
+  } else snprintf(d_s, sizeof(d_s), "%.1f", room_temp);
   char buf[640];
   snprintf(buf, sizeof(buf),
     "{\"room\":\"%s\","
-    "\"a\":%lu,\"b\":%d,\"c\":%d,\"d\":%.1f,\"e\":%s,\"f\":%s,\"g\":%.1f,\"h\":%d,"
+    "\"a\":%lu,\"b\":%d,\"c\":%d,\"d\":%s,\"e\":%s,\"f\":%s,\"g\":%.1f,\"h\":%d,"
     "\"i\":%d,\"j\":%d,\"k\":%.1f,"
     "\"l\":%d,\"m\":%d,\"n\":%d,\"o\":%d,\"p\":%d,\"q\":%d,\"r\":\"%s\",\"s\":%d,\"t\":%d,"
     "\"u\":%d,\"v\":%u,\"w\":%u,\"x\":%d,\"y\":%.1f,"
     "\"z\":\"%s\",\"A\":%u,\"B\":%u,\"C\":%u,\"D\":%u,\"E\":%s,\"F\":%s,\"G\":%s,"
     "\"J\":%d,\"K\":%d}",
     room_id,
-    upt, heating_on ? 1 : 0, heating_setpoint, room_temp, e_s, f_s, dew, dew_alert ? 1 : 0,
+    upt, heating_on ? 1 : 0, heating_setpoint, d_s, e_s, f_s, dew, dew_alert ? 1 : 0,
     sww_on ? 1 : 0, boiler_setpoint, temp_boiler,
     light_ldr, nacht ? 1 : 0, bed ? 1 : 0, (int)neo_r, (int)neo_g, (int)neo_b, pixAan, pixel0_mode, mov1_triggers,
     ap_mode_active ? 0 : WiFi.RSSI(), (unsigned)(ESP.getFreeHeap()/1024), (unsigned)(ESP.getMaxAllocHeap()/1024), ds_count,
@@ -1563,6 +1730,7 @@ String getJSON() {
   String out(buf);
   out.remove(out.length() - 1);   // afsluitende }
   out += p1JsonPart();
+  out += plxJsonPart();   // v1.18
   out += "}";
   return out;
 }
@@ -1616,6 +1784,10 @@ void loadConfigFromNVS() {
   { String t = preferences.getString("au_user", ""); strlcpy(auth_user, t.c_str(), sizeof(auth_user)); }   // v1.15
   { String t = preferences.getString("au_pass", ""); strlcpy(auth_pass, t.c_str(), sizeof(auth_pass)); }
   auth_ext_open = preferences.getBool("au_ext", false);
+  heat_via = constrain(preferences.getInt("heat_via", 0), 0, 1);   // v1.18
+  { String t = preferences.getString("plx_ip", ""); strlcpy(plx_ip, t.c_str(), sizeof(plx_ip)); }
+  { String t = preferences.getString("plx_user", "admin"); strlcpy(plx_user, t.c_str(), sizeof(plx_user)); }
+  { String t = preferences.getString("plx_pass", ""); strlcpy(plx_pass, t.c_str(), sizeof(plx_pass)); }
 }
 
 void loadPixelConfigFromNVS() {
@@ -1754,8 +1926,18 @@ void handleLanding(AsyncWebServerRequest *request) {
     "onchange=\"setVal('/set_setpoint',this.value)\"></form></div>",
     feat_heat ? "" : " style=\"display:none\"",   // v1.12
     heating_on ? " active" : "",
-    room_temp_reliable ? (String(room_temp, 1) + "&deg;").c_str() : "n.v.t.",
+    plxActive() ? ((plxFresh() && !isnan(plx_t)) ? (String(plx_t, 1) + "&deg;").c_str() : "n.v.t.")
+                : (room_temp_reliable ? (String(room_temp, 1) + "&deg;").c_str() : "n.v.t."),
     (int)round(effective_setpoint), heat_min, heating_setpoint);
+  // v1.18: Proliphix: statusregel + "terug naar schema" (knop enkel zichtbaar bij een aanpassing)
+  if (plxActive()) {
+    p->printf("<div id=\"plx-box\" style=\"margin:-6px 0 16px;text-align:center;font-size:13px;color:#666;\">"
+      "thermostaat: <span id=\"v-plx\">%s</span> "
+      "<button type=\"button\" id=\"b-plx\" onclick=\"fetch('/plx_schedule').then(function(){setTimeout(refresh,2500);})\" "
+      "style=\"display:%s;margin-left:6px;border:1px solid #ccc;background:#fff;border-radius:12px;padding:4px 10px;cursor:pointer;\">"
+      "&#8617; terug naar schema</button></div>",
+      plxStatusText(), (plxFresh() && (plx_sbst == 2 || plx_sbst == 3)) ? "inline-block" : "none");
+  }
 
   // ---- SWW ----
   // Idem: groot IST (gemeten boilertemp), klein "(-> X°)" = SOLL (setpoint; voor SWW
@@ -1812,7 +1994,9 @@ void handleLanding(AsyncWebServerRequest *request) {
           "t.style.background=on?lastHex:'#fff';"
           "if(i==0){var ic=t.querySelector('.ic');if(ic)ic.innerHTML=locked?'&#127769;':'&#128161;';}"
         "}"
-        "var vr=document.getElementById('v-rt');if(vr)vr.textContent=data.d.toFixed(1)+'°';"
+        "var vr=document.getElementById('v-rt');if(vr)vr.textContent=(data.d==null)?'n.v.t.':data.d.toFixed(1)+'°';"
+        "var vp=document.getElementById('v-plx');if(vp&&data.plx_tx)vp.textContent=data.plx_tx;"
+        "var bp=document.getElementById('b-plx');if(bp)bp.style.display=(data.plx_ok&&(data.plx_st==2||data.plx_st==3))?'inline-block':'none';"
         "var ht=document.getElementById('v-heff-t');if(ht&&document.activeElement.id!=='sl-hsp')ht.textContent=' (→ '+Math.round(data.y)+'°)';"
         "var hs=document.getElementById('sl-hsp');if(hs&&document.activeElement.id!=='sl-hsp')hs.value=data.c;"
         "var ih=document.getElementById('ic-heat');if(ih)ih.className='icring'+(data.b?' active':'');"
@@ -1849,19 +2033,28 @@ void handleStatus(AsyncWebServerRequest *request) {
 
   // v1.12: zonder verwarming enkel de metingen tonen (bedieningsrijen verborgen via HH)
   const char* HH = feat_heat ? "" : " style=\"display:none\"";
-  p->printf("<div class=\"group-title\">%s</div><table>", feat_heat ? "Verwarming" : "Binnenklimaat");
+  const char* HR = (feat_heat && !plxActive()) ? "" : " style=\"display:none\"";   // v1.18: enkel bij relais 1
+  p->printf("<div class=\"group-title\">%s</div><table>", feat_heat ? (plxActive() ? "Verwarming (via Proliphix)" : "Verwarming") : "Binnenklimaat");
+  if (plxActive()) {   // v1.18
+    p->printf("<tr><td class=\"label\">Proliphix<br><span style=\"font-size:11px;color:#888;\">%s &middot; %u OK / %u fouten &middot; laatste HTTP %d</span></td>"
+      "<td class=\"value\" id=\"v-plx\">%s</td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"fetch('/plx_schedule');return false;\">terug naar schema</a></td></tr>",
+      plx_ip, (unsigned)plx_ok_total, (unsigned)plx_fail_total, plx_last_code, plxStatusText());
+    p->printf("<tr><td class=\"label\">Laatste opdracht</td><td class=\"value\" colspan=\"2\">%s</td></tr>",
+      plx_last_cmd[0] ? plx_last_cmd : "nog geen");
+  }
   p->printf("<tr%s><td class=\"label\">Automatische modus</td><td class=\"value\" id=\"v-hauto\">%s</td>"
     "<td class=\"control\"><form action=\"/toggle_heating_auto\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
     "<label class=\"switch\"><input type=\"checkbox\" id=\"cb-hauto\"%s onchange=\"submitAjax(this.form);\">"
     "<span class=\"slider-switch\"></span></label></form></td></tr>",
-    HH, heating_auto ? "AAN" : "UIT", heating_auto ? " checked" : "");
+    HR, heating_auto ? "AAN" : "UIT", heating_auto ? " checked" : "");
 
   p->printf("<tr%s><td class=\"label\">Relais (handmatig)<br><span style=\"font-size:11px;color:#888;\">genegeerd in automatisch</span></td>"
     "<td class=\"value\" id=\"v-rman\">%s</td>"
     "<td class=\"control\"><form action=\"/toggle_relay_manual\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
     "<label class=\"switch\"><input type=\"checkbox\" id=\"cb-rman\"%s onchange=\"submitAjax(this.form);\">"
     "<span class=\"slider-switch\"></span></label></form></td></tr>",
-    HH, relay_manual ? "AAN" : "UIT", relay_manual ? " checked" : "");
+    HR, relay_manual ? "AAN" : "UIT", relay_manual ? " checked" : "");
 
   p->printf("<tr%s><td class=\"label\">Setpoint</td><td class=\"value\" id=\"v-hsp\">%d &deg;C</td>"
     "<td class=\"control\"><form action=\"/set_setpoint\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
@@ -1871,7 +2064,7 @@ void handleStatus(AsyncWebServerRequest *request) {
     if (isnan(humi)) strlcpy(humTxt, "n.v.t.", sizeof(humTxt));
     else snprintf(humTxt, sizeof(humTxt), "%.0f%%", humi);
     p->printf("<tr%s><td class=\"label\">Effectieve setpoint met %% vochtigheid</td><td class=\"value\" id=\"v-heff\" colspan=\"2\">%.1f &deg;C (vocht %s)</td></tr>",
-      HH, effective_setpoint, humTxt);
+      HR, effective_setpoint, humTxt);   // v1.18: HR, geen dauwpuntcorrectie bij de Proliphix
   }
   p->printf("<tr><td class=\"label\">DHT22 temp</td><td class=\"value\" id=\"v-t2\" colspan=\"2\">%s</td></tr>",
     !dht_ever_valid ? "geen meting sinds start" : ((String(temp_dht, 1) + " &deg;C") + (dht_ok ? "" : " (vastgehouden)")).c_str());
@@ -1895,6 +2088,10 @@ void handleStatus(AsyncWebServerRequest *request) {
       (unsigned)dhtpc_attempts, DHT_PC_TRIGGER_FAILS, (unsigned)dhtpc_total, pcst, lastTxt);
   }
   p->printf("<tr><td class=\"label\">Dauwpunt</td><td class=\"value\" id=\"v-dp\" colspan=\"2\">%.1f &deg;C</td></tr>", dew);
+  if (plxActive())   // v1.18
+    p->printf("<tr><td class=\"label\">Kamertemperatuur<br><span style=\"font-size:11px;color:#888;\">bron: <span id=\"v-rtsrc\">Proliphix</span></span></td><td class=\"value\" id=\"v-rt\" colspan=\"2\">%s</td></tr>",
+      (plxFresh() && !isnan(plx_t)) ? (String(plx_t, 1) + " &deg;C").c_str() : "n.v.t.");
+  else
   p->printf("<tr><td class=\"label\">Kamertemperatuur<br><span style=\"font-size:11px;color:#888;\">bron: <span id=\"v-rtsrc\">%s</span></span></td><td class=\"value\" id=\"v-rt\" colspan=\"2\">%s</td></tr>",
     room_source, room_temp_reliable ? (String(room_temp, 1) + " &deg;C").c_str() : "n.v.t.");
   { const char* tm_color = !room_temp_reliable ? "#c00" : (room_temp_fallback ? "#e67e22" : "#2a9d2a");
@@ -2133,7 +2330,8 @@ void handleStatus(AsyncWebServerRequest *request) {
         "if(g('v-dhts')){g('v-dhts').textContent=(data.B===0)?'OK':'UIT: '+data.B+' fouten op rij';g('v-dhts').style.color=(data.B===0)?'#2a9d2a':'#c00';}"
         "if(g('v-dp'))g('v-dp').innerHTML=data.g.toFixed(1)+' &deg;C';"
         "if(g('v-dsc'))g('v-dsc').textContent=data.x+(data.x===0?' (RoomSense niet aangesloten?)':'');"
-        "if(g('v-rt'))g('v-rt').innerHTML=data.d.toFixed(1)+' &deg;C';"
+        "if(g('v-rt'))g('v-rt').innerHTML=(data.d==null)?'n.v.t.':data.d.toFixed(1)+' &deg;C';"
+        "if(g('v-plx')&&data.plx_tx)g('v-plx').textContent=data.plx_tx;"
         "if(g('v-bsp'))g('v-bsp').textContent=data.j+' \u00b0C';"
         "if(g('sl-bsp')&&document.activeElement.id!=='sl-bsp')g('sl-bsp').value=data.j;"
         "if(g('v-bt'))g('v-bt').innerHTML=data.k.toFixed(1)+' &deg;C';"
@@ -2224,6 +2422,17 @@ void handleSettings(AsyncWebServerRequest *request) {
     "<td class=\"control\"><input type=\"text\" name=\"gas\" value=\"%s\" maxlength=\"199\" style=\"width:95%%;\"></td></tr>", gas_url);
   p->printf("<tr><td class=\"label\">HomeWizard P1 IP<br><span style=\"font-size:11px;color:#888;\">leeg = geen P1-meter; lokale API aan in de Energy-app, liefst vast IP</span></td>"
     "<td class=\"control\"><input type=\"text\" name=\"p1ip\" value=\"%s\" maxlength=\"39\" placeholder=\"192.168.x.y\" style=\"width:160px;\"></td></tr>", p1_ip);   // v1.14
+  // v1.18: Proliphix-thermostaat
+  p->printf("<tr><td class=\"label\">Verwarming via<br><span style=\"font-size:11px;color:#888;\">Proliphix = web-API van de thermostaat (zonder IP: toch relais 1)</span></td>"
+    "<td class=\"control\"><select name=\"hvia\"><option value=\"0\"%s>Proliphix</option><option value=\"1\"%s>Relais 1</option></select></td></tr>",
+    heat_via == 0 ? " selected" : "", heat_via == 1 ? " selected" : "");
+  p->printf("<tr><td class=\"label\">Proliphix IP<br><span style=\"font-size:11px;color:#888;\">leeg = geen Proliphix; eventueel met :poort (bv. 192.168.20.30)</span></td>"
+    "<td class=\"control\"><input type=\"text\" name=\"plxip\" value=\"%s\" maxlength=\"39\" placeholder=\"192.168.x.y\" style=\"width:160px;\"></td></tr>", plx_ip);
+  p->printf("<tr><td class=\"label\">Proliphix gebruiker</td>"
+    "<td class=\"control\"><input type=\"text\" name=\"plxuser\" value=\"%s\" maxlength=\"23\" autocomplete=\"off\" style=\"width:160px;\"></td></tr>", plx_user);
+  p->printf("<tr><td class=\"label\">Proliphix wachtwoord<br><span style=\"font-size:11px;color:#888;\">leeg laten = niet wijzigen</span></td>"
+    "<td class=\"control\"><input type=\"password\" name=\"plxpass\" value=\"\" maxlength=\"39\" autocomplete=\"new-password\" placeholder=\"%s\" style=\"width:160px;\"></td></tr>",
+    plx_pass[0] ? "(ongewijzigd)" : "(nog geen)");
   p->printf("<tr><td class=\"label\">Sheets-interval<br><span style=\"font-size:11px;color:#888;\">ook PIR-telvenster (trig/X min)</span></td>"
     "<td class=\"control\"><input type=\"number\" name=\"sheetsint\" min=\"1\" max=\"60\" value=\"%d\" style=\"width:60px;\"> min</td></tr>", sheets_interval_min);
   // v1.15: login
@@ -2404,6 +2613,25 @@ void handleSaveSettings(AsyncWebServerRequest *request) {
     preferences.putString("p1_ip", p1_ip);
     p1_status = p1_ip[0] ? 1 : 2; p1_last_ok = 0; p1_last_try = 0;
   }
+  if (request->hasParam("hvia")) {   // v1.18
+    heat_via = constrain((int)request->getParam("hvia")->value().toInt(), 0, 1);
+    preferences.putInt("heat_via", heat_via);
+  }
+  if (request->hasParam("plxip")) {
+    String v = request->getParam("plxip")->value(); v.trim();
+    strlcpy(plx_ip, v.c_str(), sizeof(plx_ip));
+    preferences.putString("plx_ip", plx_ip);
+    plx_last_ok = 0; plx_next_at = 0; plx_res = plx_ip[0] ? 1 : 2;
+  }
+  if (request->hasParam("plxuser")) {
+    String v = request->getParam("plxuser")->value(); v.trim();
+    strlcpy(plx_user, v.c_str(), sizeof(plx_user));
+    preferences.putString("plx_user", plx_user);
+  }
+  if (request->hasParam("plxpass")) {
+    String v = request->getParam("plxpass")->value();
+    if (v.length() > 0) { strlcpy(plx_pass, v.c_str(), sizeof(plx_pass)); preferences.putString("plx_pass", plx_pass); plx_next_at = 0; }
+  }
   if (request->hasParam("auser")) {   // v1.15
     String v = request->getParam("auser")->value(); v.trim();
     strlcpy(auth_user, v.c_str(), sizeof(auth_user));
@@ -2517,8 +2745,20 @@ void handleSetSetpoint(AsyncWebServerRequest *request) {
     preferences.begin("sjalay-cfg", false);
     preferences.putInt("heat_sp", heating_setpoint);
     preferences.end();
-    updateHeatingLogic();
+    if (plxActive()) {   // v1.18: naar de Proliphix sturen (in loop()); minstens 5 °C
+      plx_pend_sp10 = max(plxC2F10((float)heating_setpoint), 410);
+      plx_pend_sched = false;
+      plx_pend_tries = 0;
+      effective_setpoint = heating_setpoint;   // meteen tonen; de controle-lezing bevestigt
+      plx_next_at = 0;
+    } else updateHeatingLogic();
   }
+  request->send(200, "text/plain", "OK");
+}
+
+// v1.18: Proliphix terug naar zijn eigen schema (override/hold opheffen)
+void handlePlxSchedule(AsyncWebServerRequest *request) {
+  if (plxActive()) { plx_pend_sp10 = 0; plx_pend_sched = true; plx_pend_tries = 0; plx_next_at = 0; }
   request->send(200, "text/plain", "OK");
 }
 
@@ -2898,6 +3138,7 @@ void setup() {
   server.on("/toggle_heating_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleHeatingAuto(r); });
   server.on("/toggle_relay_manual", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleRelayManual(r); });
   server.on("/set_setpoint", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handleSetSetpoint(r); });
+  server.on("/plx_schedule", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handlePlxSchedule(r); });   // v1.18
   server.on("/toggle_sww_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleSWWAuto(r); });
   server.on("/toggle_relay2_manual", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleRelay2Manual(r); });
   server.on("/set_boiler_setpoint", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handleSetBoilerSetpoint(r); });
@@ -3084,6 +3325,7 @@ void loop() {
   }
 
   pollP1();   // v1.14: HomeWizard P1, elke 10 s (doet niets zonder IP)
+  pollProliphix();   // v1.18: Proliphix, elke 60 s + opdrachten van de webpagina (doet niets zonder IP)
 
   // Google Sheets: elke 5 min (HTTPS POST blokkeert kort, ~0.5-2s — aanvaardbaar op deze cadans)
   if (!ap_mode_active && millis() - sheets_last_post > sheetsIntervalMs()) {
