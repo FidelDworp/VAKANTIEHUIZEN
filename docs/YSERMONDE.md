@@ -66,7 +66,7 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 **Modem-instellingen:** enkel via **Mijn Telenet → Je thuisnetwerk → Modem → Geavanceerde instellingen** (expertinstellingen ontgrendelen): LAN-subnet (aanpasbaar), port forwarding, UPnP, DMZ, firewall. De DHCP-reeks is er **niet** zichtbaar en er is geen DHCP-reservatie: vaste adressen worden in het toestel zelf ingesteld (huisregel: **onder .100**; Telenet deelt hoge adressen uit, .2xx).
 
-**Port forwarding** pas na v1.15 (login): lokaal IP `192.168.20.10`, een niet-standaard externe poort (bv. 8080; **niet 8081**, die gebruikt de Proliphix al; ook niet 25/53/135/137/139/161/162/445/1080) → interne poort 80, TCP. Poort 80 extern dicht laten.
+**Port forwarding** pas na v1.15 (login): lokaal IP `192.168.20.10`, een niet-standaard externe poort (bv. 8080; **niet 80**, die gebruikt de Proliphix nu (test 29/11); ook niet 25/53/135/137/139/161/162/445/1080) → interne poort 80, TCP.
 
 ## 5. Checklist ingebruikname
 
@@ -77,7 +77,7 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 **Ter plaatse, in deze volgorde**
 4. **Proliphix eerst** (web-interface → Network Settings): IP Address Method **Static**, IP `192.168.20.30`, Subnet `255.255.255.0`, Gateway `192.168.20.1` → **Submit**. Hij is daarna even onbereikbaar (hij blijft wel regelen). Nu **niet** al op Static met een 192.168.0.x-adres zetten: na de omschakeling is hij dan onbereikbaar.
-5. **Subnet van de modem:** Mijn Telenet → Geavanceerde instellingen → LAN-subnet `192.168.20.1` → opslaan (modem herstart). Daarna de **port forwarding van de Proliphix** (interne poort 8081) laten wijzen naar `192.168.20.30` en testen: lokaal `http://192.168.20.30/` en van buitenaf zoals vroeger.
+5. **Subnet van de modem:** Mijn Telenet → Geavanceerde instellingen → LAN-subnet `192.168.20.1` → opslaan (modem herstart). Daarna de **port forwarding van de Proliphix** (extern poort 80 volgens test 29/11; interne poort nakijken in de modem) laten wijzen naar `192.168.20.30` en testen: lokaal `http://192.168.20.30/` en van buitenaf zoals vroeger.
 6. **Controller op de Wi-Fi:** start hij als "Vakantiehuis-Setup": verbinden, `http://192.168.4.1/settings`, Wi-Fi van het huisje invullen. Op de Mac "Automatisch verbinden" voor andere netwerken tijdelijk uit en het inlogvenster wegklikken maar verbonden blijven. Daarna `http://ysermonde.local/`.
 7. **Vast IP:** `/settings` → `192.168.20.10`. Controle op `/advanced`: regel **DNS** = `192.168.20.1 · 8.8.8.8`.
 8. **Dongle:** in de gebruikerspoort, koppelen met de HomeWizard Energy-app (2,4 GHz), **lokale API aan**. Het adres dat hij krijgt (via DHCP) noteren; hij kan geen vast IP krijgen.
