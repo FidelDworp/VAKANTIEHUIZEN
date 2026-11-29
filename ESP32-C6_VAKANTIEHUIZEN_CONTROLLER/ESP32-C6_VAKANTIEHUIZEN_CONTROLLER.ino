@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18b — 29 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18c — 29 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18b: /advanced geordend: blok Verwarming (bediening), blok Metingen (alle sensoren
+// Huidige versie v1.18c: /advanced blok "Proliphix-details" (naam, klok, uptime, alarmen, sensoren, branduren,
+//   weekschema; om het uur + knop Vernieuwen). OTA weigert VOLLEDIG/merged/bootloader/partitions en niet-firmware.
+// v1.18b: /advanced geordend: blok Verwarming (bediening), blok Metingen (alle sensoren
 //   in één tabel: temp, vocht, status), diagnose (DHT22-fouten, power cycle, DS-aantal, Proliphix) onderaan.
 // v1.18: verwarming via de web-API van een Proliphix-thermostaat (Ysermonde) i.p.v. relais 1
 //   (standaard; zonder Proliphix-IP blijft het relais regelen, zoals in de Sjalay). Zie docs/PROLIPHIX.md.
@@ -116,7 +118,7 @@ void releaseUsbPins() {
 }
 
 // v1.10: OTA-toestand
-char ota_err[64] = "";                 // eerste foutmelding van de laatste upload
+char ota_err[112] = "";   // v1.18c: 64 -> 112 (langere uitleg)                 // eerste foutmelding van de laatste upload
 bool ota_done = false;                  // laatste upload correct afgerond (Update.end OK)
 volatile unsigned long ota_restart_at = 0;   // millis() waarop herstart moet volgen (0 = geen)
 
@@ -127,7 +129,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18b"
+#define VH_VERSION "1.18c"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -335,6 +337,19 @@ volatile int  plx_pend_sp10 = 0;  // te versturen setpoint (tiende °F), 0 = nie
 volatile bool plx_pend_sched = false;   // "terug naar schema" versturen
 uint8_t plx_pend_tries = 0;
 char plx_last_cmd[48] = "";       // laatste opdracht + resultaat (voor /advanced)
+// v1.18c: details (zelden veranderend): om het uur of op vraag, in plaats van de gewone minuutlezing
+#define PLX_DET_MS  3600000UL
+volatile bool plx_det_req = false;
+unsigned long plx_det_at = 0;     // millis() van de laatste geslaagde detaillezing (0 = nog nooit)
+unsigned long plx_det_try = 0;    // millis() van de laatste poging (een mislukte detaillezing pas na een uur opnieuw)
+char plx_name[32] = "", plx_model[24] = "";
+long plx_uptime = -1, plx_clock = -1;   // s sinds herstart; lokale tijd (s sinds 1970) bij plx_det_at
+int  plx_fan = -1, plx_class = -1;
+int  plx_sens[3]  = { -9999, -9999, -9999 };   // tiende °F; -9999 = niet aanwezig
+int  plx_alarm[3] = { 0, 0, 0 };               // 1 groen, 2 geel, 3 rood; 0 = onbekend
+long plx_usage = -1, plx_usage_reset = -1;     // branduren verwarming (min) en laatste reset (s sinds 1970)
+int8_t  plx_dayclass[7] = { 0 };               // zo..za -> 1 In, 2 Out, 3 Away
+int16_t plx_pstart[3][4], plx_pheat[3][4];     // [dagtype][periode]: start (min na middernacht), verwarming (tiende °F); -1 = onbekend
 inline bool plxActive() { return feat_heat && heat_via == 0 && plx_ip[0] != 0; }
 inline bool plxFresh()  { return plx_last_ok != 0 && millis() - plx_last_ok < PLX_STALE_MS; }
 int sheets_last_code = 0;         // laatste HTTP-resultaatcode (0 = nog niet geprobeerd)
@@ -1492,6 +1507,20 @@ static bool plxVal(const String &b, const char *oid, int &v) {
   return true;
 }
 
+// v1.18c: tekstwaarde (bv. toestelnaam) tot de volgende '&'; leeg als ze ontbreekt of FAILED is
+static void plxStr(const String &b, const char *oid, char *out, size_t n) {
+  out[0] = 0;
+  String k = String(oid) + "=";
+  int i = b.indexOf(k);
+  if (i < 0) return;
+  i += k.length();
+  int e = b.indexOf('&', i);
+  String v = (e < 0) ? b.substring(i) : b.substring(i, e);
+  if (v.startsWith("FAILED")) return;
+  v.replace("+", " ");
+  strlcpy(out, v.c_str(), n);
+}
+
 void pollProliphix() {
   if (!plxActive()) { plx_res = 2; return; }
   if (ap_mode_active || WiFi.status() != WL_CONNECTED) return;
@@ -1521,12 +1550,29 @@ void pollProliphix() {
     return;
   }
 
-  // 2) uitlezen: temp, setpoint, verwarmt, schemastatus, modus, periode
-  int code = plxPost("/get", "OID4.1.13=&OID4.1.5=&OID4.1.2=&OID4.1.9=&OID4.1.1=&OID4.1.12=", resp);
+  // 2) uitlezen: temp, setpoint, verwarmt, schemastatus, modus, periode.
+  //    v1.18c: om het uur (of na "Vernieuwen") in hetzelfde verzoek ook de details -> nog steeds 1 verzoek per minuut.
+  bool det = plx_det_req || plx_det_try == 0 || millis() - plx_det_try > PLX_DET_MS;
+  if (det) { plx_det_try = millis(); if (plx_det_try == 0) plx_det_try = 1; plx_det_req = false; }
+  String body = "OID4.1.13=&OID4.1.5=&OID4.1.2=&OID4.1.9=&OID4.1.1=&OID4.1.12=";
+  if (det) {
+    body += "&OID1.2=&OID2.7.1=&OID2.1.1=&OID2.5.1=&OID4.1.4=&OID4.1.11=&OID4.5.1=&OID4.5.6=";
+    for (int i = 1; i <= 3; i++) { body += "&OID4.3.2."; body += i; body += "=&OID1.13.2."; body += i; body += "="; }
+    for (int d = 1; d <= 7; d++) { body += "&OID4.4.3.2."; body += d; body += "="; }
+    for (int c = 1; c <= 3; c++) for (int q = 1; q <= 4; q++) {
+      body += "&OID4.4.1.3."; body += c; body += "."; body += q; body += "=";
+      body += "&OID4.4.1.4."; body += c; body += "."; body += q; body += "=";
+    }
+  }
+  int code = plxPost("/get", body, resp);
   plx_last_code = code;
   plx_next_at = millis() + PLX_POLL_MS;
   if (plx_next_at == 0) plx_next_at = 1;
-  if (code != 200) { plx_res = (code == 401) ? 4 : 1; plx_fail_total++; return; }
+  if (code != 200) {
+    plx_res = (code == 401) ? 4 : 1; plx_fail_total++;
+    if (det) { Serial.printf("[PLX] detaillezing mislukt (HTTP %d), volgende poging over een uur\n", code); plx_next_at = millis() + 5000UL; }   // gewone lezing kort daarna
+    return;
+  }
   int t, sp, hv;
   if (!plxVal(resp, "OID4.1.13", t) || !plxVal(resp, "OID4.1.5", sp) || !plxVal(resp, "OID4.1.2", hv)) {
     plx_res = 3; plx_fail_total++;
@@ -1541,6 +1587,28 @@ void pollProliphix() {
   plx_res = 0;
   plx_last_ok = millis();
   plx_ok_total++;
+  if (det) {   // v1.18c
+    int v; char k[20];
+    plxStr(resp, "OID1.2", plx_name, sizeof(plx_name));
+    plxStr(resp, "OID2.7.1", plx_model, sizeof(plx_model));
+    plx_uptime = plxVal(resp, "OID2.1.1", v) ? v : -1;
+    plx_clock  = plxVal(resp, "OID2.5.1", v) ? v : -1;
+    plx_fan    = plxVal(resp, "OID4.1.4", v) ? v : -1;
+    plx_class  = plxVal(resp, "OID4.1.11", v) ? v : -1;
+    plx_usage  = plxVal(resp, "OID4.5.1", v) ? v : -1;
+    plx_usage_reset = plxVal(resp, "OID4.5.6", v) ? v : -1;
+    for (int i = 0; i < 3; i++) {
+      snprintf(k, sizeof(k), "OID4.3.2.%d", i + 1);  plx_sens[i]  = plxVal(resp, k, v) ? v : -9999;
+      snprintf(k, sizeof(k), "OID1.13.2.%d", i + 1); plx_alarm[i] = plxVal(resp, k, v) ? v : 0;
+    }
+    for (int d = 0; d < 7; d++) { snprintf(k, sizeof(k), "OID4.4.3.2.%d", d + 1); plx_dayclass[d] = plxVal(resp, k, v) ? v : 0; }
+    for (int c = 0; c < 3; c++) for (int q = 0; q < 4; q++) {
+      snprintf(k, sizeof(k), "OID4.4.1.3.%d.%d", c + 1, q + 1); plx_pstart[c][q] = plxVal(resp, k, v) ? v : -1;
+      snprintf(k, sizeof(k), "OID4.4.1.4.%d.%d", c + 1, q + 1); plx_pheat[c][q]  = plxVal(resp, k, v) ? v : -1;
+    }
+    plx_det_at = millis();
+    Serial.printf("[PLX] details gelezen (%u tekens)\n", (unsigned)resp.length());
+  }
   // schuiver volgt het echte setpoint (enkel in RAM, niet in NVS), tenzij er nog een opdracht wacht
   if (plx_pend_sp10 == 0) heating_setpoint = constrain((int)lroundf(plx_sp), heat_min, 30);
   updateHeatingLogic();
@@ -2019,6 +2087,100 @@ void handleLanding(AsyncWebServerRequest *request) {
 }
 
 // ============== WEB-UI: STATUS ==============
+// v1.18c: blok "Proliphix-details" op /advanced
+static const char* plxDayclassTxt(int c) { return c == 1 ? "In" : c == 2 ? "Out" : c == 3 ? "Away" : "?"; }
+static void plxTempTxt(int f10, char *b, size_t n) {
+  if (f10 == -9999 || f10 < 0) strlcpy(b, "&ndash;", n); else snprintf(b, n, "%.1f &deg;C", plxF102C(f10));
+}
+void writePlxDetails(AsyncResponseStream *p) {
+  p->print("<div class=\"group-title\">Proliphix-details</div><table>");
+  if (plx_det_at == 0) {
+    p->print("<tr><td class=\"label\">Details</td><td class=\"value\">nog niet gelezen</td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"fetch('/plx_details');setTimeout(function(){location.reload();},4000);return false;\">Vernieuwen</a></td></tr></table>");
+    return;
+  }
+  unsigned long age = (millis() - plx_det_at) / 1000UL;
+  p->printf("<tr><td class=\"label\">Toestel<br><span style=\"font-size:11px;color:#888;\">gelezen %lu min geleden (elk uur)</span></td>"
+    "<td class=\"value\">%s &middot; %s</td>"
+    "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"fetch('/plx_details');setTimeout(function(){location.reload();},4000);return false;\">Vernieuwen</a></td></tr>",
+    age / 60UL, plx_name[0] ? plx_name : "?", plx_model[0] ? plx_model : "?");
+  // klok: lokale tijd van de Proliphix, nu = gelezen waarde + verstreken tijd; afwijking t.o.v. de browser in JS
+  if (plx_clock > 0) {
+    long now = plx_clock + (long)age;
+    time_t tt = (time_t)now; struct tm tmv; gmtime_r(&tt, &tmv);
+    p->printf("<tr><td class=\"label\">Klok</td><td class=\"value\" colspan=\"2\">%02d/%02d/%04d %02d:%02d:%02d "
+      "<span id=\"plx-clk\" data-t=\"%ld\" style=\"font-size:12px;\"></span></td></tr>",
+      tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900, tmv.tm_hour, tmv.tm_min, tmv.tm_sec, now);
+    p->print("<script>(function(){var e=document.getElementById('plx-clk');if(!e)return;"
+      "var d=new Date(),loc=Math.floor(d.getTime()/1000)-d.getTimezoneOffset()*60,df=parseInt(e.dataset.t)-loc;"
+      "var a=Math.abs(df),txt=a<60?a+' s':Math.round(a/60)+' min';"
+      "e.textContent=a<=30?'(juist)':(df<0?'(loopt '+txt+' achter)':'(loopt '+txt+' voor)');"
+      "e.style.color=a<=60?'#2a9d2a':'#c00';})();</script>");
+  } else p->print("<tr><td class=\"label\">Klok</td><td class=\"value\" colspan=\"2\">&ndash;</td></tr>");
+  if (plx_uptime >= 0) {
+    long u = plx_uptime + (long)age;
+    p->printf("<tr><td class=\"label\">Uptime<br><span style=\"font-size:11px;color:#888;\">kort = recente herstart (stroomonderbreking?)</span></td>"
+      "<td class=\"value\" colspan=\"2\">%ld d %ld u %ld min</td></tr>", u / 86400L, (u % 86400L) / 3600L, (u % 3600L) / 60L);
+  }
+  { static const char* const MODE[] = { "?", "Off", "Heat", "Cool", "Auto" };
+    static const char* const HV[]   = { "?", "opstarten", "uit", "verwarmt", "verwarmt (trap 2)", "verwarmt (trap 3)", "koelt", "koelt (trap 2)", "wacht", "relais resetten" };
+    static const char* const PER[]  = { "?", "ochtend", "dag", "avond", "nacht", "hold", "override" };
+    p->printf("<tr><td class=\"label\">Modus / toestand</td><td class=\"value\" colspan=\"2\"%s>%s &middot; %s &middot; ventilator %s</td></tr>",
+      plx_mode == 1 ? " style=\"color:#c00;\"" : "",
+      MODE[(plx_mode >= 1 && plx_mode <= 4) ? plx_mode : 0], HV[(plx_hvac >= 1 && plx_hvac <= 9) ? plx_hvac : 0],
+      plx_fan == 2 ? "aan" : plx_fan == 1 ? "uit" : "?");
+    p->printf("<tr><td class=\"label\">Schema</td><td class=\"value\" colspan=\"2\">%s &middot; periode %s &middot; dagtype %s</td></tr>",
+      plxStatusText(), PER[(plx_period >= 1 && plx_period <= 6) ? plx_period : 0], plxDayclassTxt(plx_class));
+  }
+  { char a[24], b[24], c[24];
+    plxTempTxt(plx_sens[0], a, sizeof(a)); plxTempTxt(plx_sens[1], b, sizeof(b)); plxTempTxt(plx_sens[2], c, sizeof(c));
+    p->printf("<tr><td class=\"label\">Sensoren<br><span style=\"font-size:11px;color:#888;\">intern / extern 1 / extern 2</span></td>"
+      "<td class=\"value\" colspan=\"2\">%s / %s / %s</td></tr>", a, b, c);
+  }
+  { static const char* const AL[] = { "?", "&#128994; geen", "&#128993; let op", "&#128308; ALARM" };
+    p->printf("<tr><td class=\"label\">Alarmen<br><span style=\"font-size:11px;color:#888;\">grenzen in te stellen op de Proliphix-webpagina</span></td>"
+      "<td class=\"value\" colspan=\"2\">te koud: %s &middot; te warm: %s &middot; filter: %s</td></tr>",
+      AL[(plx_alarm[0] >= 1 && plx_alarm[0] <= 3) ? plx_alarm[0] : 0],
+      AL[(plx_alarm[1] >= 1 && plx_alarm[1] <= 3) ? plx_alarm[1] : 0],
+      AL[(plx_alarm[2] >= 1 && plx_alarm[2] <= 3) ? plx_alarm[2] : 0]);
+  }
+  if (plx_usage >= 0) {
+    char since[24] = "?";
+    if (plx_usage_reset > 0) { time_t tt = (time_t)plx_usage_reset; struct tm tmv; gmtime_r(&tt, &tmv);
+      snprintf(since, sizeof(since), "%02d/%02d/%04d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900); }
+    p->printf("<tr><td class=\"label\">Branduren verwarming</td><td class=\"value\" colspan=\"2\">%ld u %02ld min (sinds %s)</td></tr>",
+      plx_usage / 60L, plx_usage % 60L, since);
+  }
+  p->print("</table>");
+
+  // weekschema: dagtype per weekdag + per dagtype de 4 periodes (begintijd en verwarmingstemperatuur)
+  static const char* const DAY[] = { "zo", "ma", "di", "wo", "do", "vr", "za" };
+  p->print("<table><tr><td class=\"label\">Weekschema</td>");
+  for (int d = 1; d <= 7; d++) {   // maandag eerst
+    int i = d % 7;
+    p->printf("<td class=\"value\" style=\"padding:6px 2px;\">%s<br><b>%s</b></td>", DAY[i], plxDayclassTxt(plx_dayclass[i]));
+  }
+  p->print("</tr></table><table><tr><td class=\"label\">Dagtype</td>");
+  static const char* const PN[] = { "Ochtend", "Dag", "Avond", "Nacht" };
+  const char* TH = "<td class=\"value\" style=\"background:none;color:#369;font-weight:bold;\">";
+  for (int q = 0; q < 4; q++) p->printf("%s%s</td>", TH, PN[q]);
+  p->print("</tr>");
+  for (int c = 0; c < 3; c++) {
+    p->printf("<tr><td class=\"label\">%s%s</td>", plxDayclassTxt(c + 1), (plx_class == c + 1) ? " &#9664; vandaag" : "");
+    for (int q = 0; q < 4; q++) {
+      char tt[24];
+      plxTempTxt(plx_pheat[c][q], tt, sizeof(tt));
+      bool now = (plx_class == c + 1 && plx_period == q + 1);
+      if (plx_pstart[c][q] >= 0)
+        p->printf("<td class=\"value\"%s>%02d:%02d<br>%s</td>", now ? " style=\"background:#ffe8c0;font-weight:bold;\"" : "",
+          plx_pstart[c][q] / 60, plx_pstart[c][q] % 60, tt);
+      else p->print("<td class=\"value\">&ndash;</td>");
+    }
+    p->print("</tr>");
+  }
+  p->print("</table>");
+}
+
 void handleStatus(AsyncWebServerRequest *request) {
   AsyncResponseStream *p = request->beginResponseStream("text/html; charset=utf-8");
   p->print("<!DOCTYPE html><html><head><meta charset='utf-8'>"
@@ -2137,6 +2299,9 @@ void handleStatus(AsyncWebServerRequest *request) {
     }
     p->print("</table>");
   }
+
+  // v1.18c: blok Proliphix-details (alleen lezen)
+  if (plxActive()) writePlxDetails(p);
 
   // v1.12: zonder SWW-boiler het hele blok verbergen (elementen blijven bestaan voor de live-update)
   p->printf("<div%s><div class=\"group-title\">SWW boiler</div><table>", feat_sww ? "" : " style=\"display:none\"");
@@ -2801,6 +2966,12 @@ void handleSetSetpoint(AsyncWebServerRequest *request) {
   request->send(200, "text/plain", "OK");
 }
 
+// v1.18c: details van de Proliphix opnieuw lezen (knop Vernieuwen op /advanced)
+void handlePlxDetails(AsyncWebServerRequest *request) {
+  if (plxActive()) { plx_det_req = true; plx_next_at = 0; }
+  request->send(200, "text/plain", "OK");
+}
+
 // v1.18: Proliphix terug naar zijn eigen schema (override/hold opheffen)
 void handlePlxSchedule(AsyncWebServerRequest *request) {
   if (plxActive()) { plx_pend_sp10 = 0; plx_pend_sched = true; plx_pend_tries = 0; plx_next_at = 0; }
@@ -3183,6 +3354,7 @@ void setup() {
   server.on("/toggle_heating_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleHeatingAuto(r); });
   server.on("/toggle_relay_manual", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleRelayManual(r); });
   server.on("/set_setpoint", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handleSetSetpoint(r); });
+  server.on("/plx_details", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxDetails(r); });   // v1.18c
   server.on("/plx_schedule", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handlePlxSchedule(r); });   // v1.18
   server.on("/toggle_sww_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleSWWAuto(r); });
   server.on("/toggle_relay2_manual", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleRelay2Manual(r); });
@@ -3256,10 +3428,19 @@ void setup() {
           Serial.println("[OTA] vorige update hing nog -> afgebroken");
           Update.abort();
         }
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        // v1.18c: enkel de gewone firmware (.ino.bin). Een VOLLEDIG/merged-bestand begint met de bootloader en
+        // kan via OTA het bord onopstartbaar maken. Controle op naam en op inhoud: een firmware heeft op byte 32
+        // de app-beschrijving (magic 0xABCD5432); de bootloader en de partitietabel niet.
+        String fl = filename; fl.toLowerCase();
+        if (fl.indexOf("volledig") >= 0 || fl.indexOf("merged") >= 0 || fl.indexOf("bootloader") >= 0 || fl.indexOf("partitions") >= 0) {
+          strlcpy(ota_err, "verkeerd bestand: kies het gewone ...ino.bin (niet VOLLEDIG, merged, bootloader of partitions)", sizeof(ota_err));
+        } else if (len >= 36 && !(data[0] == 0xE9 && data[32] == 0x32 && data[33] == 0x54 && data[34] == 0xCD && data[35] == 0xAB)) {
+          strlcpy(ota_err, "geen firmwarebestand: kies het gewone ...ino.bin", sizeof(ota_err));
+        } else if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
           Update.printError(Serial);
           snprintf(ota_err, sizeof(ota_err), "start mislukt: %s", Update.errorString());
         }
+        if (ota_err[0]) Serial.printf("[OTA] geweigerd: %s\n", ota_err);
       }
       if (!ota_auth_ok) return;   // v1.15
       if (ota_err[0] == 0 && Update.write(data, len) != len) {

@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18c (29nov26) — Proliphix-details en OTA-beveiliging
+- `/advanced`, blok **Proliphix-details** (alleen lezen): toestel (naam, model), **klok** met afwijking t.o.v. de browser, uptime, modus/toestand/ventilator, schema (status, periode, dagtype), sensoren, **alarmen**, **branduren** sinds de laatste reset, **weekschema** (dagtype per weekdag; per dagtype de 4 periodes met begintijd en temperatuur; huidige periode gemarkeerd).
+- Gelezen **om het uur in hetzelfde verzoek** als de minuutlezing (dus nog steeds 1 verzoek per minuut), of meteen via **Vernieuwen** (`/plx_details`, admin). Mislukt de grote lezing, dan gewoon verder met de minuutlezing en een uur later opnieuw.
+- **OTA-beveiliging:** `/update` weigert bestanden met VOLLEDIG/merged/bootloader/partitions in de naam, en elk bestand zonder app-beschrijving op byte 32 (magic `0xABCD5432`). Foutmelding legt uit welk bestand wel.
+
 ### v1.18b (29nov26) — orde in `/advanced`
 - Blok **Verwarming** enkel bediening en regeling (Proliphix-status, laatste opdracht, Auto/Relais, setpoint, ketelvraag, duty-cyclus; hysterese en effectieve setpoint enkel bij relais).
 - Nieuw blok **Metingen**: alle sensoren in één tabel met kolommen Temp / Vocht / Status: ▶ Regeling (bron die de verwarming gebruikt), Proliphix, DHT22, elke DS18B20, dauwpunt ("n.v.t." zonder DHT22), melding. Met Proliphix: "eigen sensoren enkel ter info" i.p.v. "verwarming geblokkeerd". Blok "Alle DS18B20-sensoren" vervalt.

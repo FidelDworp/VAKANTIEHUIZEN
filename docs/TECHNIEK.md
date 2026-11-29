@@ -9,7 +9,7 @@ De code is de bron van waarheid; dit is een leeswijzer. Huisspecifieke installat
 - **Eerste flash** van een nieuw bord met de kabel via de USB-C-poort **"UART"** (bootloader + partitietabel). Daarna alles via **OTA**.
 - **Seriële monitor:** 115200 baud, poort "UART". Het openen van de poort herstart het bord (reset-reden `POWERON`).
 - **Nieuw bord zonder Arduino IDE:** `bin/…_VOLLEDIG.bin` (bootloader + partitietabel + firmware) op adres `0x0` via https://espressif.github.io/esptool-js/ in Chrome/Edge. Stappenplan: [CONTROLLER_VERVANGEN](CONTROLLER_VERVANGEN.md).
-- **OTA:** `/update` → enkel `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER.ino.bin` (niet `.bootloader`, `.partitions` of `.merged`). Voortgangsbalk, daarna "Controller herstart…" tot hij terug is (via `/ver`), dan naar `/advanced`. Kant-en-klare bestanden staan in `bin/`. Zelf maken: Sketch → Export Compiled Binary.
+- **OTA:** `/update` → enkel `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER.ino.bin` (niet `.bootloader`, `.partitions`, `.merged` of `_VOLLEDIG`; vanaf v1.18c weigert de controller die zelf). Voortgangsbalk, daarna "Controller herstart…" tot hij terug is (via `/ver`), dan naar `/advanced`. Kant-en-klare bestanden staan in `bin/`. Zelf maken: Sketch → Export Compiled Binary.
 - **Versie:** `VH_VERSION` in de sketch, zichtbaar in de kop van elke pagina en onderaan `/advanced`.
 
 ## 2. Pinnen
