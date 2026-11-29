@@ -52,21 +52,21 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 ## 4. Netwerk
 
-**Beslist 26/11: Ysermonde krijgt een eigen netwerk `192.168.30.x`.**
+**Beslist (26/11, adressen 29/11): Ysermonde krijgt een eigen netwerk `192.168.20.x`.**
 
 | | Nu | Na de wijziging |
 |---|---|---|
-| Modem (Telenet) | `192.168.0.1` | **`192.168.30.1`** |
-| Controller | — | **`192.168.30.90`** (vast) |
-| HomeWizard-dongle | — | **`192.168.30.91`** (vast, als de app dat toelaat) |
-| Proliphix-thermostaat | `192.168.0.217` (DHCP) | nieuw adres via DHCP, nakijken |
+| Modem (Telenet) | `192.168.0.1` | **`192.168.20.1`** |
+| Controller | — | **`192.168.20.10`** (vast, in `/settings`; label gedrukt) |
+| HomeWizard-dongle | — | adres via **DHCP**: de dongle kan zelf geen vast IP krijgen en de modem kan niet reserveren → adres noteren en in `/settings` invullen; later automatisch vinden via mDNS (plan) |
+| Proliphix-thermostaat | `192.168.0.217` (DHCP) | **`192.168.20.30`** (vast, in zijn eigen menu Network Settings) |
 | Telenet-toestel "Compal" (vermoedelijk tv-box) | `192.168.0.218` (DHCP) | nieuw adres via DHCP |
 
-**Waarom:** thuis (Zarlardinge) is ook `192.168.0.x` en wordt via Tailscale gerouteerd. Op de Wi-Fi in Ysermonde bereik je de thuiscontrollers dan niet (je toestel kiest het lokale netwerk); tot nu toe moest je daarvoor mobiele data gebruiken. Met een eigen reeks verdwijnt die overlap (thuis `0.x`, Sjalay `50.x`, Ysermonde `30.x`), en kan Ysermonde later ook in Tailscale.
+**Waarom:** thuis (Zarlardinge) is ook `192.168.0.x` en wordt via Tailscale gerouteerd. Op de Wi-Fi in Ysermonde bereik je de thuiscontrollers dan niet (je toestel kiest het lokale netwerk); tot nu toe moest je daarvoor mobiele data gebruiken. Met een eigen reeks verdwijnt die overlap (thuis `0.x`, Sjalay `50.x`, Ysermonde `20.x`), en kan Ysermonde later ook in Tailscale.
 
 **Modem-instellingen:** enkel via **Mijn Telenet → Je thuisnetwerk → Modem → Geavanceerde instellingen** (expertinstellingen ontgrendelen): LAN-subnet (aanpasbaar), port forwarding, UPnP, DMZ, firewall. De DHCP-reeks is er **niet** zichtbaar en er is geen DHCP-reservatie: vaste adressen worden in het toestel zelf ingesteld (huisregel: **onder .100**; Telenet deelt hoge adressen uit, .2xx).
 
-**Port forwarding** pas na v1.15 (login): lokaal IP `192.168.30.90`, een niet-standaard externe poort (bv. 8080; niet 25/53/135/137/139/161/162/445/1080) → interne poort 80, TCP. Poort 80 extern dicht laten.
+**Port forwarding** pas na v1.15 (login): lokaal IP `192.168.20.10`, een niet-standaard externe poort (bv. 8080; **niet 8081**, die gebruikt de Proliphix al; ook niet 25/53/135/137/139/161/162/445/1080) → interne poort 80, TCP. Poort 80 extern dicht laten.
 
 ## 5. Checklist ingebruikname
 
@@ -76,11 +76,11 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 3. Verwarming: **Ja** als het relais meteen aan de Vaillant komt, anders **Nee**. SWW-boiler: **Nee**.
 
 **Ter plaatse, in deze volgorde**
-4. **Subnet wijzigen:** Mijn Telenet → Geavanceerde instellingen → LAN-subnet `192.168.30.1` → opslaan (modem herstart).
-5. **Proliphix nakijken:** nieuw adres bij "Verbonden toestellen"? Heeft hij in zijn eigen menu een vast `192.168.0.x`-adres, dat aanpassen naar `192.168.30.x` (of DHCP). Een bestaande port forwarding naar de Proliphix mee aanpassen.
+4. **Proliphix eerst** (web-interface → Network Settings): IP Address Method **Static**, IP `192.168.20.30`, Subnet `255.255.255.0`, Gateway `192.168.20.1` → **Submit**. Hij is daarna even onbereikbaar (hij blijft wel regelen). Nu **niet** al op Static met een 192.168.0.x-adres zetten: na de omschakeling is hij dan onbereikbaar.
+5. **Subnet van de modem:** Mijn Telenet → Geavanceerde instellingen → LAN-subnet `192.168.20.1` → opslaan (modem herstart). Daarna de **port forwarding van de Proliphix** (interne poort 8081) laten wijzen naar `192.168.20.30` en testen: lokaal `http://192.168.20.30/` en van buitenaf zoals vroeger.
 6. **Controller op de Wi-Fi:** start hij als "Vakantiehuis-Setup": verbinden, `http://192.168.4.1/settings`, Wi-Fi van het huisje invullen. Op de Mac "Automatisch verbinden" voor andere netwerken tijdelijk uit en het inlogvenster wegklikken maar verbonden blijven. Daarna `http://ysermonde.local/`.
-7. **Vast IP:** `/settings` → `192.168.30.90`. Controle op `/advanced`: regel **DNS** = `192.168.30.1 · 8.8.8.8`.
-8. **Dongle:** in de gebruikerspoort, koppelen met de HomeWizard Energy-app (2,4 GHz), **lokale API aan**, liefst vast `192.168.30.91`.
+7. **Vast IP:** `/settings` → `192.168.20.10`. Controle op `/advanced`: regel **DNS** = `192.168.20.1 · 8.8.8.8`.
+8. **Dongle:** in de gebruikerspoort, koppelen met de HomeWizard Energy-app (2,4 GHz), **lokale API aan**. Het adres dat hij krijgt (via DHCP) noteren; hij kan geen vast IP krijgen.
 9. **Dongle testen:** in de browser `http://<ip-dongle>/api/v1/data` → JSON doorsturen naar Claude.
 10. `/settings`: **HomeWizard P1 IP** invullen.
 11. **Nakijken:** `/advanced` → "Energie (P1-meter)" Status OK; landingspagina: energiekaart; ±5 min later een rij "Ysermonde" met P1-waarden in de Sheet.
@@ -91,6 +91,6 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 - **Shelly Plug op de voeding van de controller** (idee 27/11, zoals in de Sjalay): via de Shelly-app de controller van op afstand echt stroomloos maken en weer aanzetten, ook als hij niet meer reageert. Wist meteen ook een login-blokkering. Nog te beslissen en aan te kopen.
 
-- Kan het vaste adres van de dongle in de HomeWizard-app ingesteld worden? Zo niet: het adres dat hij krijgt noteren (of later: de sketch zoekt hem zelf).
+- Dongle: geen vast IP mogelijk (geen IP-veld in de app, modem kan niet reserveren). Plan: de controller zoekt hem zelf via mDNS (`_hwenergy._tcp`), zie OVERDRACHT.
 - Spanning op de thermostaatklemmen van de Vaillant (vóór het relais aan te sluiten).
 - Watermeter: type en uitleesmethode.

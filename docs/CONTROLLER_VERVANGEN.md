@@ -58,7 +58,7 @@ De nieuwe controller kent het Wi-Fi nog niet en maakt zijn eigen netwerk.
 1. Surf naar **http://sjalay.local/settings** of **http://ysermonde.local/settings**.
    - Werkt dat niet: zoek het IP-adres van de controller in de app of website van de router (toestel "esp32c6" of met de naam van het huis) en surf naar `http://<dat-adres>/settings`.
 2. Helemaal onderaan, bij **Configuratie bewaren → Terugzetten**: klik **Bestand kiezen** en kies het configbestand van het huis.
-3. Er verschijnt een lijst met alle instellingen. Kijk één ding na: **"Vast IP"** moet het adres van dit huis zijn (Sjalay `192.168.50.10`, Ysermonde `192.168.30.90`).
+3. Er verschijnt een lijst met alle instellingen. Kijk één ding na: **"Vast IP"** moet het adres van dit huis zijn (Sjalay `192.168.50.10`, Ysermonde `192.168.20.10`).
 4. Klik **"Deze … instellingen terugzetten"** en bevestig. De controller herstart.
 5. Wacht een halve minuut en surf naar **http://sjalay.local/** of **http://ysermonde.local/**.
 

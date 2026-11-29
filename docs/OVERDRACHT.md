@@ -54,11 +54,12 @@ Doel: bij een defecte controller de vervanger snel en juist instellen (Shelly-IP
 - Lege cel in plaats van 0,0 als er geen kamertemperatuur is.
 - Optie in `/settings` om IO19 als PIR (MOV2) te gebruiken in plaats van relais 3.
 - P1-velden nakijken op de eerste echte data van de dongle.
+- **Dongle automatisch vinden via mDNS** (`_hwenergy._tcp`): de HomeWizard-dongle kan geen vast IP krijgen en de Telenet-modem kan geen adres reserveren, dus zijn DHCP-adres kan wijzigen. Voorstel: P1-IP leeg of "auto" → de controller zoekt hem zelf (zoals Homey). Na GO.
 - Grafiektabbladen in de Sheet naar de nieuwe kolommen (Claude kan een functie schrijven die ze opnieuw maakt).
 
 ## 4. Open punten per huis
 
-- **Ysermonde:** ingebruikname volgens [YSERMONDE §5](YSERMONDE.md#5-checklist-ingebruikname) (eerst vast IP en P1-IP leegmaken vóór vertrek; ter plaatse subnet naar 192.168.30.x). **Claude haalt die checklist boven zodra Filip in Ysermonde is.**
+- **Ysermonde:** ingebruikname volgens [YSERMONDE §5](YSERMONDE.md#5-checklist-ingebruikname) (eerst vast IP en P1-IP leegmaken vóór vertrek; ter plaatse subnet naar 192.168.20.x). **Claude haalt die checklist boven zodra Filip in Ysermonde is.**
 - **Sjalay:** volgend bezoek volgens [SJALAY §B4](SJALAY.md#b4-openstaande-punten-ter-plaatse): Shelly Plug, meten, zwaardere voeding, CV AAN-kant testen, SCD41 en extra DS18B20's meebrengen.
 
 ## 5. Voor Claude

@@ -117,7 +117,7 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 
 ## 9. Netwerkregels
 
-- **Elk huis een eigen subnet** (Tailscale routeert per subnet): thuis `192.168.0.x`, Sjalay `192.168.50.x`, Ysermonde `192.168.30.x`. De sketch gaat uit van een /24-netwerk met de router op **.1**.
+- **Elk huis een eigen subnet** (Tailscale routeert per subnet): thuis `192.168.0.x`, Sjalay `192.168.50.x`, Ysermonde `192.168.20.x`. De sketch gaat uit van een /24-netwerk met de router op **.1**.
 - **Vaste IP's onder .100**, buiten de DHCP-reeks van de router (Telenet deelt hoge adressen uit).
 - **DNS bij een vast IP:** router + **8.8.8.8** (sinds v1.14d). Controle: regel DNS op `/advanced`.
 - **Port forwarding** enkel met login (v1.15) en een niet-standaard externe poort.

@@ -19,11 +19,11 @@ Zoals ze nu in `/settings` staan (volledige lijst: de configbestanden in `bin/`,
 |---|---|---|---|
 | Room-naam | `Sjalay` | `Ysermonde` | `Ysermonde` |
 | mDNS-naam | `sjalay.local` | `ysermonde.local` | `ysermonde.local` |
-| Vast IP | `192.168.50.10` | `192.168.0.90` | `192.168.30.90` (eerst subnet wijzigen, zie [YSERMONDE](docs/YSERMONDE.md)) |
-| Router (= DNS 1) · DNS 2 | `192.168.50.1` (4G-router) · 8.8.8.8 | `192.168.0.1` · 8.8.8.8 | `192.168.30.1` · 8.8.8.8 |
+| Vast IP | `192.168.50.10` | `192.168.0.90` | `192.168.20.10` (eerst subnet wijzigen, zie [YSERMONDE](docs/YSERMONDE.md)) |
+| Router (= DNS 1) · DNS 2 | `192.168.50.1` (4G-router) · 8.8.8.8 | `192.168.0.1` · 8.8.8.8 | `192.168.20.1` · 8.8.8.8 |
 | Verwarming aanwezig | **Ja** (relais 1 → WOLF E1) | Ja (relaistest) | **Ja** zodra het relais aan de Vaillant hangt, anders Nee |
 | SWW-boiler aanwezig | **Ja** (relais 2 → WOLF SF) | Nee | **Nee** (doorstromer) |
-| HomeWizard P1 IP | leeg (geen meter) | `192.168.0.100` (test, antwoordt niet) | `192.168.30.91` |
+| HomeWizard P1 IP | leeg (geen meter) | `192.168.0.100` (test, antwoordt niet) | adres van de dongle (DHCP, kan geen vast IP) |
 | Google Script-URL | gemeenschappelijke URL (zie [TECHNIEK §7](docs/TECHNIEK.md#7-google-sheet-en-apps-script)) | idem | idem |
 | Sheets-interval | 5 min | 5 min | 5 min |
 | DS18B20-rollen | kamer = "Living" (RoomSense), "Boiler", "Kelder" | 1 sensor (RoomSense) | kamer |
@@ -43,7 +43,7 @@ Zoals ze nu in `/settings` staan (volledige lijst: de configbestanden in `bin/`,
 |---|---|---|
 | [`docs/SJALAY.md`](docs/SJALAY.md) | familie, huurders, Filip | **Gebruik** (WhatsApp-bericht, thermostaat, app, als iets niet werkt, terugdraaien zonder controller) en **installatie** Sjalay: ketel en relais, netwerk/RPi/Tailscale, voeding, openstaande punten ter plaatse |
 | [`docs/CONTROLLER_VERVANGEN.md`](docs/CONTROLLER_VERVANGEN.md) | **Maarten**, iedereen | **Defecte controller vervangen**, stap voor stap, zonder programmeerkennis (firmware via de browser, Wi-Fi instellen, configbestand terugzetten) |
-| [`docs/YSERMONDE.md`](docs/YSERMONDE.md) | Filip | Installatie Ysermonde: shield v1.0 en relais, meters en HomeWizard P1, netwerk (lessen + beslissing 192.168.30.x), **checklist vóór vertrek en ter plaatse** |
+| [`docs/YSERMONDE.md`](docs/YSERMONDE.md) | Filip | Installatie Ysermonde: shield v1.0 en relais, meters en HomeWizard P1, netwerk (lessen + beslissing 192.168.20.x), **checklist vóór vertrek en ter plaatse** |
 | [`docs/TECHNIEK.md`](docs/TECHNIEK.md) | Filip, Claude | Gemeenschappelijke techniek: compileren en OTA, pinnen, pagina's en endpoints, instellingen, regeling, sensoren en robuustheid, `/json`-sleutels, Google Sheet en Apps Script, netwerkregels, geleerde lessen |
 | [`docs/OVERDRACHT.md`](docs/OVERDRACHT.md) | Claude (nieuw gesprek) | Werkwijze, huidige stand, planning (v1.15 login → SCD41 → watermeter) en open punten |
 | [`docs/VERSIEGESCHIEDENIS.md`](docs/VERSIEGESCHIEDENIS.md) | Filip, Claude | Alle versies van sketch en Apps Script |
