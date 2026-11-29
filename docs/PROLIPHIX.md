@@ -112,6 +112,13 @@ Verwacht antwoord, bijvoorbeeld: `OID4.1.13=684&OID4.1.5=680&OID4.1.2=2&OID4.1.9
 
 Niet bruikbaar met de NT10e: vochtigheid (NT150), externe sensoren (enkel met opzetsensor), koeling en ventilatorschema.
 
+## 10. Vaststellingen op de webpagina (29/11)
+
+- Toestel **"Brik5"**, NT10e, **SW 3.0.5 / HW H.03**, schaal Celsius.
+- **Alarmen staan allemaal op Disabled** (Low Temp Limit, High Temp Limit, Filter Reminder). Voor de waarschuwingsmail (v1.18d) **Low Temp Limit** inschakelen, bv. 4 °C.
+- **Klok:** het invulveld "Set Date and Time" toont de tijd van de browser in Belgisch formaat (`dd-mm-jjjj, uu:mm:ss`); de Proliphix verwacht vermoedelijk een Amerikaans formaat, vandaar het gesukkel. Via de API (2.5.1, seconden) speelt het formaat geen rol.
+- **"US DST" staat aangevinkt:** de Proliphix verspringt dan volgens de **Amerikaanse** regels (2e zondag maart, 1e zondag november) i.p.v. de Europese (laatste zondag maart en oktober). Een paar weken per jaar loopt hij dan een uur verkeerd. Plan: US DST **uitvinken** en de controller de klok laten gelijkzetten (v1.18c), ook bij zomer-/wintertijd.
+
 ## 7. Nog te weten
 
 - **Poort:** van buitenaf antwoordt de Proliphix op **poort 80** (niet 8081). Lokaal waarschijnlijk ook 80; ter plaatse bevestigen met `http://192.168.20.30/`. Kijk in de modem welke port forwarding er echt naar de Proliphix wijst.
