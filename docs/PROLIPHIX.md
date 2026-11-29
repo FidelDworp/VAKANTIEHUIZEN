@@ -45,7 +45,7 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 - Het setpoint blijft binnen `heat_min` … `HEATING_SETPOINT_MAX` (30 °C).
 - De Proliphix-login staat in `/settings` als **geheim**: `***` in de config-export, net als de andere wachtwoorden.
 - De controller praat **lokaal** met `192.168.20.30`, nooit via het publieke IP.
-- Zodra dit werkt: de **port forwarding van de Proliphix (poort 80) sluiten** en zijn wachtwoord veranderen. Al de rest kan dan via de controller, met zijn betere login (v1.15).
+- Zodra dit werkt: de port forwarding van de Proliphix **mag blijven** (FiDel wil van thuis aan de webinterface), maar met een **sterk nieuw wachtwoord** (ook in `/settings` van de controller); liefst een andere externe poort dan 80 (minder aanvallen door bots). Later beter: Tailscale in Ysermonde (zie hieronder) en dan de port forwarding dicht. Al de rest kan dan via de controller, met zijn betere login (v1.15).
 
 ## 5. Wat er in de sketch verandert (v1.18)
 
@@ -123,6 +123,12 @@ Niet bruikbaar met de NT10e: vochtigheid (NT150), externe sensoren (enkel met op
 - **Aangepast 29/11:** **US DST uit**, **Low Temp Limit 4 °C** aan (bewaard). High Temp Limit en Filter Reminder blijven uit.
 - **Webformulier General Settings:** het datumveld wordt altijd mee verstuurd en in Belgisch formaat geweigerd ("verkeerd formaat"), waardoor het hele formulier niet bewaard wordt. Omweg: vóór Submit het datumveld in Amerikaans formaat zetten (`11/29/2026, 21:25:00`), "Set Thermostat Time" uitgevinkt. De keuzelijst voor de alarmgrenzen loopt van 93 tot −34,5 °C (volledig bereik, per 0,5). US DST en alarmgrenzen hebben **geen OID** in de API: enkel via deze pagina.
 - **Klok via de API gelijkgezet (29/11, 21:20):** `POST /pdp` met `OID2.5.1=<unix-tijd + 3600>&submit=Submit` werkt; de Proliphix antwoordt met de geschreven waarde (`OID2.5.1=1795987216&`). Schrijven via de API is daarmee ook bevestigd.
+
+## 11. Toegang van thuis tot de Proliphix-webpagina (beslist 29/11)
+
+FiDel wil de webinterface van de Proliphix van thuis kunnen blijven gebruiken. Dus:
+- **Nu:** port forwarding blijft, maar met een **sterk wachtwoord** (het oude was zwak en kwam in een chat en de Terminal-geschiedenis terecht). Eventueel een andere externe poort dan 80. Risico dat blijft: oude firmware, onversleutelde login. Wordt er toch aan geprutst (Off, laag setpoint), dan mailt Apps Script v1.4 (Off, laag-temperatuuralarm).
+- **Later, beter:** **Tailscale in Ysermonde**, zoals de Raspberry Pi in de Sjalay (subnet router voor `192.168.20.0/24`). Dan is `http://192.168.20.30/` (en de controller) van overal bereikbaar, versleuteld, zonder port forwarding. Kan met een RPi, of met een toestel dat toch altijd aanstaat en Tailscale als subnet router ondersteunt (bv. een Apple TV). Daarna de port forwarding dicht.
 
 ## 7. Nog te weten
 
