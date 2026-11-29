@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18e (29nov26) — verhuurperiodes en branduren op 0
+- `/advanced`, blok **Verhuurperiodes (Proliphix)**: de 20 "special days"-vakjes van de Proliphix (startdatum, aantal dagen, dagtype). **Toevoegen** (datum, 1–240 dagen, In/Out/Away; controle op overlap en vrije vakjes) en **verwijderen** (`/plx_sd_add`, `/plx_sd_del`, admin). De Proliphix schakelt zelf naar dat dagtype en daarna terug, telkens bij het begin van een schemablok.
+- Gelezen in 2 × 10 vakjes, in de minuutlezingen net na de uurlijkse detaillezing (nog steeds 1 verzoek tegelijk).
+- **Branduren op 0** (`/plx_usage0`, admin, met bevestiging).
+
 ### v1.18d (29nov26) — Proliphix bedienen vanuit `/advanced`
 - **Hold** (knop naast "terug naar schema"): huidig setpoint vasthouden, schema uit tot "terug naar schema" (`/plx_hold`, admin). Op de landingspagina verschijnt "terug naar schema" enkel bij een tijdelijke aanpassing (override), **niet bij hold**: huurders kunnen een hold dus niet ongedaan maken.
 - **Alarmen wissen** (`/plx_alarm_clear`, admin): 4.2.11 / 4.2.13 / 4.2.9 = 3. Komt meteen terug als de oorzaak er nog is.

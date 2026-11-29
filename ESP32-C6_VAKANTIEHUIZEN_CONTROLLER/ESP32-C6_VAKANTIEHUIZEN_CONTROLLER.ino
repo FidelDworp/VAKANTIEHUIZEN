@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18d — 29 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18e — 29 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18d: Proliphix bedienen vanuit /advanced: Hold (vast setpoint, schema uit), alarmen wissen,
+// Huidige versie v1.18e: Proliphix-verhuurperiodes (special days: datum + dagen + dagtype, 20 vakjes) bekijken,
+//   toevoegen en verwijderen in /advanced; branduren-teller op 0 zetten.
+// v1.18d: Proliphix bedienen vanuit /advanced: Hold (vast setpoint, schema uit), alarmen wissen,
 //   klok gelijkzetten met de tijd van de browser.
 // v1.18c: /advanced blok "Proliphix-details" (naam, klok, uptime, alarmen, sensoren, branduren,
 //   weekschema; om het uur + knop Vernieuwen). OTA weigert VOLLEDIG/merged/bootloader/partitions en niet-firmware.
@@ -131,7 +133,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18d"
+#define VH_VERSION "1.18e"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -339,6 +341,13 @@ volatile int  plx_pend_sp10 = 0;  // te versturen setpoint (tiende °F), 0 = nie
 volatile bool plx_pend_sched = false;   // "terug naar schema" versturen
 volatile bool plx_pend_hold = false;    // v1.18d: Hold (4.1.9 = 2)
 volatile bool plx_pend_clear = false;   // v1.18d: alarmen wissen (4.2.11 / 4.2.13 / 4.2.9 = 3)
+// v1.18e: special days (verhuurperiodes): 20 vakjes [dag, maand, jaar, duur, dagtype]; alles 0 = vrij
+int16_t plx_sd[20][5];
+unsigned long plx_sd_at = 0;      // millis() van de laatste volledige lezing (0 = nog nooit)
+uint8_t plx_sd_need = 0;          // nog te lezen helften (2 = 1-10 en 11-20), telkens in de minuutlezing
+volatile int8_t plx_pend_sd_slot = 0;    // 1..20 = vakje schrijven, 0 = niets
+int16_t plx_pend_sd_vals[5];
+volatile bool plx_pend_usage0 = false;   // branduren-teller op 0
 volatile long plx_pend_clock = 0;       // v1.18d: klok zetten: lokale tijd (s sinds 1970) van de browser, 0 = niets
 volatile unsigned long plx_pend_clock_ms = 0;   // millis() bij ontvangst, om de verstreken tijd bij te tellen
 uint8_t plx_pend_tries = 0;
@@ -1536,7 +1545,7 @@ void pollProliphix() {
 
   // 1) openstaande opdracht van de webpagina (laatste waarde wint)
   // v1.18d: één opdracht per keer, in deze volgorde: klok, alarmen wissen, hold, terug naar schema, setpoint
-  if (plx_pend_clock != 0 || plx_pend_clear || plx_pend_hold) {
+  if (plx_pend_clock != 0 || plx_pend_clear || plx_pend_hold || plx_pend_sd_slot != 0 || plx_pend_usage0) {
     String body;
     char what[24];
     uint8_t kind;
@@ -1547,6 +1556,15 @@ void pollProliphix() {
     } else if (plx_pend_clear) {
       body = "OID4.2.11=3&OID4.2.13=3&OID4.2.9=3&submit=Submit";
       strlcpy(what, "alarmen gewist", sizeof(what)); kind = 2;
+    } else if (plx_pend_sd_slot != 0) {   // v1.18e
+      int k = plx_pend_sd_slot;
+      body = "";
+      for (int f = 0; f < 5; f++) { body += "OID4.4.4."; body += (f + 2); body += "."; body += k; body += "="; body += plx_pend_sd_vals[f]; body += "&"; }
+      body += "submit=Submit";
+      snprintf(what, sizeof(what), "verhuurperiode %d %s", k, plx_pend_sd_vals[4] ? "gezet" : "gewist"); kind = 4;
+    } else if (plx_pend_usage0) {         // v1.18e
+      body = "OID4.5.1=0&submit=Submit";
+      strlcpy(what, "branduren op 0", sizeof(what)); kind = 5;
     } else {
       body = "OID4.1.9=2&submit=Submit";
       strlcpy(what, "hold (vast)", sizeof(what)); kind = 3;
@@ -1555,13 +1573,15 @@ void pollProliphix() {
     plx_last_code = code;
     bool ok = (code == 200 && resp.indexOf("FAILED") < 0);
     if (ok || ++plx_pend_tries >= 3) {
-      if (kind == 1) plx_pend_clock = 0; else if (kind == 2) plx_pend_clear = false; else plx_pend_hold = false;
+      if (kind == 1) plx_pend_clock = 0; else if (kind == 2) plx_pend_clear = false;
+      else if (kind == 4) plx_pend_sd_slot = 0; else if (kind == 5) plx_pend_usage0 = false; else plx_pend_hold = false;
       plx_pend_tries = 0;
     }
     snprintf(plx_last_cmd, sizeof(plx_last_cmd), "%s: %s", what, ok ? "OK" : "MISLUKT");
     Serial.printf("[PLX] %s (HTTP %d) %s\n", plx_last_cmd, code, ok ? "" : resp.c_str());
     if (!ok) plx_fail_total++;
-    if (ok) plx_det_req = true;            // details meteen opnieuw lezen (klok, alarmen, schema)
+    if (ok && kind == 4) plx_sd_need = 2;  // v1.18e: verhuurperiodes opnieuw lezen
+    else if (ok) plx_det_req = true;       // details meteen opnieuw lezen (klok, alarmen, schema)
     plx_next_at = millis() + PLX_GAP_MS;
     if (plx_next_at == 0) plx_next_at = 1;
     return;
@@ -1592,6 +1612,10 @@ void pollProliphix() {
   bool det = plx_det_req || plx_det_try == 0 || millis() - plx_det_try > PLX_DET_MS;
   if (det) { plx_det_try = millis(); if (plx_det_try == 0) plx_det_try = 1; plx_det_req = false; }
   String body = "OID4.1.13=&OID4.1.5=&OID4.1.2=&OID4.1.9=&OID4.1.1=&OID4.1.12=";
+  int sdHalf = (!det && plx_sd_need > 0) ? (plx_sd_need == 2 ? 0 : 1) : -1;   // v1.18e: 10 vakjes per keer
+  if (sdHalf >= 0)
+    for (int k = sdHalf * 10 + 1; k <= sdHalf * 10 + 10; k++)
+      for (int f = 2; f <= 6; f++) { body += "&OID4.4.4."; body += f; body += "."; body += k; body += "="; }
   if (det) {
     body += "&OID1.2=&OID2.7.1=&OID2.1.1=&OID2.5.1=&OID4.1.4=&OID4.1.11=&OID4.5.1=&OID4.5.6=";
     for (int i = 1; i <= 3; i++) { body += "&OID4.3.2."; body += i; body += "=&OID1.13.2."; body += i; body += "="; }
@@ -1608,6 +1632,7 @@ void pollProliphix() {
   if (code != 200) {
     plx_res = (code == 401) ? 4 : 1; plx_fail_total++;
     if (det) { Serial.printf("[PLX] detaillezing mislukt (HTTP %d), volgende poging over een uur\n", code); plx_next_at = millis() + 5000UL; }   // gewone lezing kort daarna
+    if (sdHalf >= 0) { plx_sd_need = 0; plx_next_at = millis() + 5000UL; }   // v1.18e: opnieuw bij de volgende detaillezing
     return;
   }
   int t, sp, hv;
@@ -1644,7 +1669,15 @@ void pollProliphix() {
       snprintf(k, sizeof(k), "OID4.4.1.4.%d.%d", c + 1, q + 1); plx_pheat[c][q]  = plxVal(resp, k, v) ? v : -1;
     }
     plx_det_at = millis();
+    plx_sd_need = 2;   // v1.18e: daarna de verhuurperiodes (2 x 10 vakjes, de volgende minuten)
     Serial.printf("[PLX] details gelezen (%u tekens)\n", (unsigned)resp.length());
+  }
+  if (sdHalf >= 0) {   // v1.18e
+    int v; char k[20];
+    for (int i = sdHalf * 10; i < sdHalf * 10 + 10; i++)
+      for (int f = 0; f < 5; f++) { snprintf(k, sizeof(k), "OID4.4.4.%d.%d", f + 2, i + 1); plx_sd[i][f] = plxVal(resp, k, v) ? v : 0; }
+    if (--plx_sd_need == 0) { plx_sd_at = millis(); Serial.println("[PLX] verhuurperiodes gelezen"); }
+    plx_next_at = millis() + 5000UL;   // tweede helft kort daarna
   }
   // schuiver volgt het echte setpoint (enkel in RAM, niet in NVS), tenzij er nog een opdracht wacht
   if (plx_pend_sp10 == 0) heating_setpoint = constrain((int)lroundf(plx_sp), heat_min, 30);
@@ -2125,6 +2158,7 @@ void handleLanding(AsyncWebServerRequest *request) {
 
 // ============== WEB-UI: STATUS ==============
 // v1.18c: blok "Proliphix-details" op /advanced
+static long plxDays(int y, int m, int d);   // v1.18e: verderop gedefinieerd
 static const char* plxDayclassTxt(int c) { return c == 1 ? "In" : c == 2 ? "Out" : c == 3 ? "Away" : "?"; }
 static void plxTempTxt(int f10, char *b, size_t n) {
   if (f10 == -9999 || f10 < 0) strlcpy(b, "&ndash;", n); else snprintf(b, n, "%.1f &deg;C", plxF102C(f10));
@@ -2188,7 +2222,8 @@ void writePlxDetails(AsyncResponseStream *p) {
     char since[24] = "?";
     if (plx_usage_reset > 0) { time_t tt = (time_t)plx_usage_reset; struct tm tmv; gmtime_r(&tt, &tmv);
       snprintf(since, sizeof(since), "%02d/%02d/%04d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900); }
-    p->printf("<tr><td class=\"label\">Branduren verwarming</td><td class=\"value\" colspan=\"2\">%ld u %02ld min (sinds %s)</td></tr>",
+    p->printf("<tr><td class=\"label\">Branduren verwarming</td><td class=\"value\">%ld u %02ld min (sinds %s)</td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"if(confirm('Branduren-teller van de Proliphix op 0 zetten?')){fetch('/plx_usage0');setTimeout(function(){location.reload();},5000);}return false;\">op 0</a></td></tr>",
       plx_usage / 60L, plx_usage % 60L, since);
   }
   p->print("</table>");
@@ -2219,6 +2254,45 @@ void writePlxDetails(AsyncResponseStream *p) {
     p->print("</tr>");
   }
   p->print("</table>");
+
+  // v1.18e: verhuurperiodes (special days)
+  p->print("<div class=\"group-title\">Verhuurperiodes (Proliphix)</div>"
+    "<p style=\"font-size:12px;color:#666;margin:0 0 6px;\">Van datum tot datum een ander dagtype (bv. <b>In</b> = comfortschema). "
+    "De Proliphix schakelt vanzelf, telkens bij het begin van het volgende schemablok, en daarna weer terug.</p><table>");
+  if (plx_sd_at == 0) {
+    p->print("<tr><td class=\"label\">Verhuurperiodes</td><td class=\"value\" colspan=\"4\">nog niet gelezen (kort na de details)</td></tr></table>");
+    return;
+  }
+  const char* TH2 = "<td class=\"value\" style=\"background:none;color:#369;font-weight:bold;\">";
+  p->printf("<tr><td class=\"label\">Vakje</td>%sVan</td>%sTot en met</td>%sDagtype</td><td></td></tr>", TH2, TH2, TH2);
+  int used = 0;
+  for (int i = 0; i < 20; i++) {
+    int16_t *v = plx_sd[i];
+    if (!(v[0] || v[1] || v[2] || v[3] || v[4])) continue;
+    used++;
+    char van[24], tot[24];
+    if (v[1] == 0 || v[2] == 0) {
+      snprintf(van, sizeof(van), "%02d/%s/%s", v[0], v[1] ? String(v[1]).c_str() : "elke", v[2] ? String(v[2]).c_str() : "elk jaar");
+      snprintf(tot, sizeof(tot), "%d dagen", v[3]);
+    } else {
+      snprintf(van, sizeof(van), "%02d/%02d/%04d", v[0], v[1], v[2]);
+      long e = plxDays(v[2], v[1], v[0]) + (v[3] > 0 ? v[3] : 1) - 1;
+      time_t tt = (time_t)e * 86400L; struct tm tmv; gmtime_r(&tt, &tmv);
+      snprintf(tot, sizeof(tot), "%02d/%02d/%04d (%d d)", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900, v[3]);
+    }
+    p->printf("<tr><td class=\"label\">%d</td><td class=\"value\">%s</td><td class=\"value\">%s</td><td class=\"value\"><b>%s</b></td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"if(confirm('Verhuurperiode %d verwijderen?')){fetch('/plx_sd_del?k=%d');setTimeout(function(){location.reload();},12000);}return false;\">verwijderen</a></td></tr>",
+      i + 1, van, tot, plxDayclassTxt(v[4]), i + 1, i + 1);
+  }
+  if (!used) p->print("<tr><td class=\"label\">&ndash;</td><td class=\"value\" colspan=\"4\">geen verhuurperiodes</td></tr>");
+  p->printf("<tr><td class=\"label\">Nieuw<br><span style=\"font-size:11px;color:#888;\">%d van 20 vakjes vrij</span></td>"
+    "<td class=\"value\"><input type=\"date\" id=\"sd-d\"></td>"
+    "<td class=\"value\"><input type=\"number\" id=\"sd-n\" min=\"1\" max=\"240\" value=\"7\" style=\"width:50px;\"> dagen</td>"
+    "<td class=\"value\"><select id=\"sd-c\"><option value=\"1\">In</option><option value=\"2\">Out</option><option value=\"3\">Away</option></select></td>"
+    "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"var d=document.getElementById('sd-d').value,n=document.getElementById('sd-n').value,c=document.getElementById('sd-c').value,r=document.getElementById('sd-r');"
+    "if(!d){r.textContent='kies een datum';return false;}r.textContent='bezig...';"
+    "fetch('/plx_sd_add?d='+d+'&n='+n+'&c='+c).then(function(x){return x.text().then(function(t){r.textContent=t;if(x.ok)setTimeout(function(){location.reload();},12000);});});return false;\">toevoegen</a></td></tr>"
+    "<tr><td></td><td colspan=\"4\" id=\"sd-r\" style=\"font-size:12px;color:#c60;text-align:center;\"></td></tr></table>", 20 - used);
 }
 
 void handleStatus(AsyncWebServerRequest *request) {
@@ -3031,6 +3105,61 @@ void handlePlxAlarmClear(AsyncWebServerRequest *request) {
   request->send(200, "text/plain", "OK");
 }
 
+// v1.18e: dagnummer (dagen sinds 1/1/1970) voor datumrekenen
+static long plxDays(int y, int m, int d) {
+  y -= m <= 2; long era = (y >= 0 ? y : y - 399) / 400; long yoe = y - era * 400;
+  long doy = (153L * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1; long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097L + doe - 719468L;
+}
+// v1.18e: verhuurperiode toevoegen. ?d=JJJJ-MM-DD &n=dagen (1-240) &c=dagtype (1 In, 2 Out, 3 Away)
+void handlePlxSdAdd(AsyncWebServerRequest *request) {
+  if (!plxActive()) { request->send(400, "text/plain", "geen Proliphix"); return; }
+  if (plx_sd_at == 0) { request->send(409, "text/plain", "verhuurperiodes nog niet ingelezen, even wachten"); return; }
+  if (plx_pend_sd_slot != 0) { request->send(409, "text/plain", "vorige opdracht loopt nog, even wachten"); return; }
+  if (!request->hasParam("d") || !request->hasParam("n") || !request->hasParam("c")) { request->send(400, "text/plain", "datum, dagen en dagtype nodig"); return; }
+  String ds = request->getParam("d")->value();
+  int y = ds.substring(0, 4).toInt(), m = ds.substring(5, 7).toInt(), d = ds.substring(8, 10).toInt();
+  int n = request->getParam("n")->value().toInt(), c = request->getParam("c")->value().toInt();
+  if (y < 2024 || y > 2099 || m < 1 || m > 12 || d < 1 || d > 31) { request->send(400, "text/plain", "ongeldige datum"); return; }
+  if (n < 1 || n > 240) { request->send(400, "text/plain", "aantal dagen: 1 tot 240"); return; }
+  if (c < 1 || c > 3) { request->send(400, "text/plain", "ongeldig dagtype"); return; }
+  long a0 = plxDays(y, m, d), a1 = a0 + n - 1;
+  int freeSlot = 0;
+  for (int i = 0; i < 20; i++) {
+    int16_t *v = plx_sd[i];
+    bool used = v[0] || v[1] || v[2] || v[3] || v[4];
+    if (!used) { if (!freeSlot) freeSlot = i + 1; continue; }
+    if (v[1] == 0 || v[2] == 0) continue;   // "elke maand/elk jaar": niet controleerbaar
+    long b0 = plxDays(v[2], v[1], v[0]), b1 = b0 + (v[3] > 0 ? v[3] : 1) - 1;
+    if (a0 <= b1 && b0 <= a1) {
+      char msg[64]; snprintf(msg, sizeof(msg), "overlapt met vakje %d (%02d/%02d/%04d, %d dagen)", i + 1, v[0], v[1], v[2], v[3]);
+      request->send(409, "text/plain", msg); return;
+    }
+  }
+  if (!freeSlot) { request->send(409, "text/plain", "alle 20 vakjes zijn bezet"); return; }
+  plx_pend_sd_vals[0] = d; plx_pend_sd_vals[1] = m; plx_pend_sd_vals[2] = y; plx_pend_sd_vals[3] = n; plx_pend_sd_vals[4] = c;
+  plx_pend_sd_slot = freeSlot;
+  plx_pend_tries = 0; plx_next_at = 0;
+  char msg[40]; snprintf(msg, sizeof(msg), "OK: vakje %d", freeSlot);
+  request->send(200, "text/plain", msg);
+}
+// v1.18e: verhuurperiode verwijderen (?k=1..20 -> alle velden 0)
+void handlePlxSdDel(AsyncWebServerRequest *request) {
+  if (!plxActive() || !request->hasParam("k")) { request->send(400, "text/plain", "vakje nodig"); return; }
+  if (plx_pend_sd_slot != 0) { request->send(409, "text/plain", "vorige opdracht loopt nog, even wachten"); return; }
+  int k = request->getParam("k")->value().toInt();
+  if (k < 1 || k > 20) { request->send(400, "text/plain", "ongeldig vakje"); return; }
+  for (int f = 0; f < 5; f++) plx_pend_sd_vals[f] = 0;
+  plx_pend_sd_slot = k;
+  plx_pend_tries = 0; plx_next_at = 0;
+  request->send(200, "text/plain", "OK");
+}
+// v1.18e: branduren-teller op 0
+void handlePlxUsage0(AsyncWebServerRequest *request) {
+  if (plxActive()) { plx_pend_usage0 = true; plx_pend_tries = 0; plx_next_at = 0; }
+  request->send(200, "text/plain", "OK");
+}
+
 // v1.18d: klok van de Proliphix zetten. ?t = lokale tijd van de browser in s sinds 1970 (de Proliphix bewaart lokale tijd).
 void handlePlxClock(AsyncWebServerRequest *request) {
   if (!plxActive() || !request->hasParam("t")) { request->send(400, "text/plain", "geen tijd"); return; }
@@ -3421,6 +3550,9 @@ void setup() {
   server.on("/plx_hold", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxHold(r); });          // v1.18d
   server.on("/plx_alarm_clear", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxAlarmClear(r); });   // v1.18d
   server.on("/plx_clock", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxClock(r); });        // v1.18d
+  server.on("/plx_sd_add", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxSdAdd(r); });       // v1.18e
+  server.on("/plx_sd_del", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxSdDel(r); });       // v1.18e
+  server.on("/plx_usage0", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxUsage0(r); });      // v1.18e
   server.on("/plx_details", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxDetails(r); });   // v1.18c
   server.on("/plx_schedule", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handlePlxSchedule(r); });   // v1.18
   server.on("/toggle_sww_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleSWWAuto(r); });
