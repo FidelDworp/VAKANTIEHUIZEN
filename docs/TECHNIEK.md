@@ -150,5 +150,4 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | Crash elke paar minuten op het thuisnetwerk | Geen SNTP (tijdsync) als de klok niet nodig is (v1.14c) |
 | POST naar Google mislukt met vast IP | Vast IP buiten de DHCP-reeks; DNS-reserve 8.8.8.8 (v1.14d) |
 | Crash onderzoeken | Seriële monitor tot "Guru Meditation" + het `.elf` van dezelfde build aan Claude geven |
-
 | Versie op de pagina's bleef oud na een update | Bij elke versie **ook `VH_VERSION`** aanpassen, niet enkel de kop |
