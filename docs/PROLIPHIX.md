@@ -1,6 +1,6 @@
 # Proliphix-koppeling (Ysermonde) — plan v1.18
 
-*Plan opgemaakt 29/11/2026. Nog geen code: eerst de Terminal-test (§6), dan GO.*
+*Plan opgemaakt 29/11/2026. Terminal-test geslaagd 29/11 (§6). Nog geen code: wacht op GO.*
 
 ## 1. Idee
 
@@ -27,7 +27,7 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 | OID | Naam | Lezen/schrijven | Betekenis |
 |---|---|---|---|
 | 4.1.13 | thermAverageTemp | lezen | kamertemperatuur (tiende °F) |
-| 4.1.5 | thermSetbackHeat | lezen/schrijven | huidig verwarmings-setpoint (tiende °F, 450–950 = 7,2–35 °C) |
+| 4.1.5 | thermSetbackHeat | lezen/schrijven | huidig verwarmings-setpoint (tiende °F; doc: 450–950 = 7,2–35 °C, maar de NT10e in Ysermonde staat op **410 = 5 °C**, lager kan dus) |
 | 4.1.2 | thermHvacState | lezen | 2 = uit, **3 = verwarmt**, 1/8/9 = tussentoestand |
 | 4.1.9 | thermSetbackStatus | lezen/schrijven | 1 = **Normaal** (schema), 2 = **Hold** (schema uit), 3 = **Override** (tot het volgende schemablok) |
 | 4.1.1 | thermHvacMode | lezen | 1 = Off, 2 = Heat, … (**wordt nooit geschreven**, zie §4) |
@@ -45,7 +45,7 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 - Het setpoint blijft binnen `heat_min` … `HEATING_SETPOINT_MAX` (30 °C).
 - De Proliphix-login staat in `/settings` als **geheim**: `***` in de config-export, net als de andere wachtwoorden.
 - De controller praat **lokaal** met `192.168.20.30`, nooit via het publieke IP.
-- Zodra dit werkt: de **port forwarding 8081 van de Proliphix sluiten**. Al de rest kan dan via de controller, met zijn betere login (v1.15).
+- Zodra dit werkt: de **port forwarding van de Proliphix (poort 80) sluiten** en zijn wachtwoord veranderen. Al de rest kan dan via de controller, met zijn betere login (v1.15).
 
 ## 5. Wat er in de sketch verandert (v1.18)
 
@@ -74,18 +74,21 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 Vervang `PUBLIEK_IP`, `GEBRUIKER` en `WACHTWOORD`. **Bewaar ze nergens in de repo.**
 
 ```bash
-curl -s -u 'GEBRUIKER:WACHTWOORD' --data 'OID4.1.13=&OID4.1.5=&OID4.1.2=&OID4.1.9=&OID4.1.1=&OID4.1.12=' http://PUBLIEK_IP:8081/get; echo
+curl -s -u 'GEBRUIKER:WACHTWOORD' --data 'OID4.1.13=&OID4.1.5=&OID4.1.2=&OID4.1.9=&OID4.1.1=&OID4.1.12=' http://PUBLIEK_IP/get; echo
 ```
 
 Verwacht antwoord, bijvoorbeeld: `OID4.1.13=684&OID4.1.5=680&OID4.1.2=2&OID4.1.9=1&OID4.1.1=2&OID4.1.12=2&`. Hier betekent 684 = 20,2 °C.
 
 - Lezen verandert niets aan de thermostaat.
-- Basic-login over het internet is niet versleuteld. Dat is nu ook al zo bij de browser via 8081, maar het is nog een reden om die port forwarding later te sluiten.
+- Basic-login over het internet is niet versleuteld. Nog een reden om die port forwarding later te sluiten.
+- **Geen aanhalingstekens** rond `GEBRUIKER:WACHTWOORD` als het wachtwoord enkel letters/cijfers bevat. Een Mac maakt soms "slimme" krulletjes (‘ ’ ” ) en die ziet curl als deel van de login → 401. Blijft Terminal hangen op `dquote>`: Ctrl-C.
+
+**Resultaat 29/11** (Ysermonde, van buitenaf, poort 80): `OID4.1.13=518&OID4.1.5=410&OID4.1.2=2&OID4.1.9=1&OID4.1.1=2&OID4.1.12=2&` = 11,0 °C, setpoint 5,0 °C, verwarmt niet, status Normaal (schema), modus Heat, schemablok Dag. De OID's werken dus op deze firmware.
 
 ## 7. Nog te weten
 
-- Op welke **interne poort** luistert de Proliphix? De port forwarding gebruikt 8081, maar lokaal kan dat ook 80 zijn. Ter plaatse: `http://192.168.20.30/` en `http://192.168.20.30:8081/` proberen.
-- Antwoordt de firmware van de NT10e met dezelfde OID's? De Terminal-test (§6) toont dat.
+- **Poort:** van buitenaf antwoordt de Proliphix op **poort 80** (niet 8081). Lokaal waarschijnlijk ook 80; ter plaatse bevestigen met `http://192.168.20.30/`. Kijk in de modem welke port forwarding er echt naar de Proliphix wijst.
+- ~~Antwoordt de firmware met dezelfde OID's?~~ Ja (test 29/11).
 - Komt `plx_t` in een nieuwe kolom in de Sheet, of vervangt hij de kamertemperatuur als Ysermonde geen eigen sensor heeft?
 
 Bron: Proliphix "PDP API R1.11" (kopie in github.com/sdague/thermostat.rb, `docs/PDP_API_R1_11.pdf`).
