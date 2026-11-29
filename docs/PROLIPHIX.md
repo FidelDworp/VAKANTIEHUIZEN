@@ -97,6 +97,21 @@ Verwacht antwoord, bijvoorbeeld: `OID4.1.13=684&OID4.1.5=680&OID4.1.2=2&OID4.1.9
 5. **Terug naar schema** → status "volgt schema", setpoint terug op dat van het schema (5 °C).
 6. Sheet: rij Ysermonde met Temp1 = Proliphix-temperatuur en Set = Proliphix-setpoint.
 
+## 9. Plan uitbreidingen (beslist 29/11, na de test van v1.18)
+
+**Principe (FiDel):** zoveel mogelijk van de API uittesten in `/advanced` en `/settings` (achter login, niet voor huurders). Naar `/json` en de Sheet gaan enkel de **branduren**; al de rest blijft lokaal in de webpagina. **Waarschuwingsmail** voor belangrijke of gevaarlijke gebeurtenissen.
+
+**Belasting:** de minuutlezing blijft één verzoek; de branduren gaan daar gewoon bij. Waarden die zelden veranderen (naam, model, schema, alarmen, klok) leest de controller in een **apart verzoek om het uur**, en meteen bij een druk op **Vernieuwen** in `/advanced`.
+
+| Stap | Inhoud |
+|---|---|
+| **v1.18b** | `/advanced`, blok **Proliphix-details** (alleen lezen): naam (1.2), model (2.7.1), uptime (2.1.1, herstart = stroomonderbreking?), klok (2.5.1, verschil met de klok van de browser), modus (4.1.1), toestand (4.1.2), ventilator (4.1.4), schemastatus (4.1.9), actieve periode (4.1.12), dagtype In/Out/Away (4.1.11), sensoren (4.3.2.1-3 + toestand 4.3.6), alarmen (1.13.2.1-3: laag / hoog / filter), **branduren** (4.5.1) + laatste reset (4.5.6), **weekschema** als tabel: dagtype per weekdag (4.4.3.2.1-7), per dagtype × periode begintijd (4.4.1.3.c.p) en verwarmingstemperatuur (4.4.1.4.c.p). Knop Vernieuwen. |
+| v1.18c | Bediening in `/advanced`: **Hold** (4.1.9 = 2) aan/uit naast "terug naar schema"; **alarm wissen** (4.2.11 / 4.2.13 / 4.2.9 = 3). Nooit modus Off. |
+| v1.18d | `/json`: **branduren** (`plx_bu`, minuten, teller) en een alarmcode voor de mail (`plx_al`, bits: geen antwoord > 1 u, laag-temperatuuralarm, Proliphix op Off, klok fout, herstart). Apps Script **v1.4**: kolom "Branduren", mail bij een nieuwe alarmbit (per huis, zoals het vorstalarm). |
+| later, optioneel | **Weekschema aanpassen** vanuit `/settings` (temperatuur per periode; begintijden). Pas na v1.18b, met bevestiging, want het wijzigt de Proliphix blijvend. |
+
+Niet bruikbaar met de NT10e: vochtigheid (NT150), externe sensoren (enkel met opzetsensor), koeling en ventilatorschema.
+
 ## 7. Nog te weten
 
 - **Poort:** van buitenaf antwoordt de Proliphix op **poort 80** (niet 8081). Lokaal waarschijnlijk ook 80; ter plaatse bevestigen met `http://192.168.20.30/`. Kijk in de modem welke port forwarding er echt naar de Proliphix wijst.
