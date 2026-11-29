@@ -4,6 +4,12 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18d (29nov26) — Proliphix bedienen vanuit `/advanced`
+- **Hold** (knop naast "terug naar schema"): huidig setpoint vasthouden, schema uit tot "terug naar schema" (`/plx_hold`, admin). Op de landingspagina verschijnt "terug naar schema" enkel bij een tijdelijke aanpassing (override), **niet bij hold**: huurders kunnen een hold dus niet ongedaan maken.
+- **Alarmen wissen** (`/plx_alarm_clear`, admin): 4.2.11 / 4.2.13 / 4.2.9 = 3. Komt meteen terug als de oorzaak er nog is.
+- **Klok gelijkzetten** (`/plx_clock?t=`, admin): de browser stuurt zijn lokale tijd; de controller telt de verstreken tijd bij en schrijft 2.5.1.
+- Na hold/wissen/klok leest de controller meteen de details opnieuw. Eén opdracht per keer (klok, wissen, hold, schema, setpoint), elk max. 3 pogingen.
+
 ### v1.18c (29nov26) — Proliphix-details en OTA-beveiliging
 - `/advanced`, blok **Proliphix-details** (alleen lezen): toestel (naam, model), **klok** met afwijking t.o.v. de browser, uptime, modus/toestand/ventilator, schema (status, periode, dagtype), sensoren, **alarmen**, **branduren** sinds de laatste reset, **weekschema** (dagtype per weekdag; per dagtype de 4 periodes met begintijd en temperatuur; huidige periode gemarkeerd).
 - Gelezen **om het uur in hetzelfde verzoek** als de minuutlezing (dus nog steeds 1 verzoek per minuut), of meteen via **Vernieuwen** (`/plx_details`, admin). Mislukt de grote lezing, dan gewoon verder met de minuutlezing en een uur later opnieuw.

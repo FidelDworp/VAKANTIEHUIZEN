@@ -37,7 +37,8 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.18** | **Proliphix-koppeling Ysermonde**: verwarming bedienen via de web-API van de thermostaat i.p.v. relais ([PROLIPHIX](PROLIPHIX.md)) | ✅ 29/11 getest (setpoint 14 °C en terug naar schema werken) |
 | **v1.18b** | **Orde in `/advanced`**: blok Verwarming (bediening), blok Metingen (alle sensoren: temp, vocht, status), diagnose onderaan | ✅ 29/11 getest op Ysermonde-bord |
 | **v1.18c** | **Proliphix-details** in `/advanced` (klok, alarmen, branduren, weekschema) + **OTA-beveiliging** | 29/11 geschreven; test |
-| v1.18d–e | Proliphix-uitbreidingen: details en weekschema in `/advanced`, Hold en alarm wissen, branduren + waarschuwingsmail (Apps Script v1.4). Zie [PROLIPHIX §9](PROLIPHIX.md) | na test v1.18 |
+| **v1.18d** | **Hold, alarmen wissen, klok gelijkzetten** in `/advanced` | 29/11 geschreven; test |
+| v1.18e | Proliphix-uitbreidingen: details en weekschema in `/advanced`, Hold en alarm wissen, branduren + waarschuwingsmail (Apps Script v1.4). Zie [PROLIPHIX §9](PROLIPHIX.md) | na test v1.18 |
 | v1.19 | SCD41: CO2 tonen en loggen (key `H`) | na v1.18 |
 | v1.20 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.19 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |

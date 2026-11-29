@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18c — 29 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18d — 29 nov 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18c: /advanced blok "Proliphix-details" (naam, klok, uptime, alarmen, sensoren, branduren,
+// Huidige versie v1.18d: Proliphix bedienen vanuit /advanced: Hold (vast setpoint, schema uit), alarmen wissen,
+//   klok gelijkzetten met de tijd van de browser.
+// v1.18c: /advanced blok "Proliphix-details" (naam, klok, uptime, alarmen, sensoren, branduren,
 //   weekschema; om het uur + knop Vernieuwen). OTA weigert VOLLEDIG/merged/bootloader/partitions en niet-firmware.
 // v1.18b: /advanced geordend: blok Verwarming (bediening), blok Metingen (alle sensoren
 //   in één tabel: temp, vocht, status), diagnose (DHT22-fouten, power cycle, DS-aantal, Proliphix) onderaan.
@@ -129,7 +131,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18c"
+#define VH_VERSION "1.18d"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -335,6 +337,10 @@ unsigned long plx_last_ok = 0, plx_next_at = 0;
 uint32_t plx_ok_total = 0, plx_fail_total = 0;
 volatile int  plx_pend_sp10 = 0;  // te versturen setpoint (tiende °F), 0 = niets
 volatile bool plx_pend_sched = false;   // "terug naar schema" versturen
+volatile bool plx_pend_hold = false;    // v1.18d: Hold (4.1.9 = 2)
+volatile bool plx_pend_clear = false;   // v1.18d: alarmen wissen (4.2.11 / 4.2.13 / 4.2.9 = 3)
+volatile long plx_pend_clock = 0;       // v1.18d: klok zetten: lokale tijd (s sinds 1970) van de browser, 0 = niets
+volatile unsigned long plx_pend_clock_ms = 0;   // millis() bij ontvangst, om de verstreken tijd bij te tellen
 uint8_t plx_pend_tries = 0;
 char plx_last_cmd[48] = "";       // laatste opdracht + resultaat (voor /advanced)
 // v1.18c: details (zelden veranderend): om het uur of op vraag, in plaats van de gewone minuutlezing
@@ -1529,6 +1535,37 @@ void pollProliphix() {
   String resp;
 
   // 1) openstaande opdracht van de webpagina (laatste waarde wint)
+  // v1.18d: één opdracht per keer, in deze volgorde: klok, alarmen wissen, hold, terug naar schema, setpoint
+  if (plx_pend_clock != 0 || plx_pend_clear || plx_pend_hold) {
+    String body;
+    char what[24];
+    uint8_t kind;
+    if (plx_pend_clock != 0) {
+      long t = plx_pend_clock + (long)((millis() - plx_pend_clock_ms) / 1000UL);
+      body = String("OID2.5.1=") + t + "&submit=Submit";
+      strlcpy(what, "klok gelijkgezet", sizeof(what)); kind = 1;
+    } else if (plx_pend_clear) {
+      body = "OID4.2.11=3&OID4.2.13=3&OID4.2.9=3&submit=Submit";
+      strlcpy(what, "alarmen gewist", sizeof(what)); kind = 2;
+    } else {
+      body = "OID4.1.9=2&submit=Submit";
+      strlcpy(what, "hold (vast)", sizeof(what)); kind = 3;
+    }
+    int code = plxPost("/pdp", body, resp);
+    plx_last_code = code;
+    bool ok = (code == 200 && resp.indexOf("FAILED") < 0);
+    if (ok || ++plx_pend_tries >= 3) {
+      if (kind == 1) plx_pend_clock = 0; else if (kind == 2) plx_pend_clear = false; else plx_pend_hold = false;
+      plx_pend_tries = 0;
+    }
+    snprintf(plx_last_cmd, sizeof(plx_last_cmd), "%s: %s", what, ok ? "OK" : "MISLUKT");
+    Serial.printf("[PLX] %s (HTTP %d) %s\n", plx_last_cmd, code, ok ? "" : resp.c_str());
+    if (!ok) plx_fail_total++;
+    if (ok) plx_det_req = true;            // details meteen opnieuw lezen (klok, alarmen, schema)
+    plx_next_at = millis() + PLX_GAP_MS;
+    if (plx_next_at == 0) plx_next_at = 1;
+    return;
+  }
   if (plx_pend_sched || plx_pend_sp10 != 0) {
     bool sched = plx_pend_sched;
     int sp10 = plx_pend_sp10;
@@ -1538,7 +1575,7 @@ void pollProliphix() {
     bool ok = (code == 200 && resp.indexOf("FAILED") < 0);
     if (ok || ++plx_pend_tries >= 3) {
       if (sched) plx_pend_sched = false;
-      if (plx_pend_sp10 == sp10) plx_pend_sp10 = 0;   // intussen geen nieuwe waarde gekozen
+      if (!sched && plx_pend_sp10 == sp10) plx_pend_sp10 = 0;   // intussen geen nieuwe waarde gekozen
       plx_pend_tries = 0;
     }
     if (sched) snprintf(plx_last_cmd, sizeof(plx_last_cmd), "terug naar schema: %s", ok ? "OK" : "MISLUKT");
@@ -2006,7 +2043,7 @@ void handleLanding(AsyncWebServerRequest *request) {
       "<button type=\"button\" id=\"b-plx\" onclick=\"fetch('/plx_schedule').then(function(){setTimeout(refresh,2500);})\" "
       "style=\"display:%s;margin-left:6px;border:1px solid #ccc;background:#fff;border-radius:12px;padding:4px 10px;cursor:pointer;\">"
       "&#8617; terug naar schema</button></div>",
-      plxStatusText(), (plxFresh() && (plx_sbst == 2 || plx_sbst == 3)) ? "inline-block" : "none");
+      plxStatusText(), (plxFresh() && plx_sbst == 3) ? "inline-block" : "none");   // v1.18d: bij hold geen knop voor huurders
   }
 
   // ---- SWW ----
@@ -2066,7 +2103,7 @@ void handleLanding(AsyncWebServerRequest *request) {
         "}"
         "var vr=document.getElementById('v-rt');if(vr)vr.textContent=(data.d==null)?'n.v.t.':data.d.toFixed(1)+'°';"
         "var vp=document.getElementById('v-plx');if(vp&&data.plx_tx)vp.textContent=data.plx_tx;"
-        "var bp=document.getElementById('b-plx');if(bp)bp.style.display=(data.plx_ok&&(data.plx_st==2||data.plx_st==3))?'inline-block':'none';"
+        "var bp=document.getElementById('b-plx');if(bp)bp.style.display=(data.plx_ok&&data.plx_st==3)?'inline-block':'none';"
         "var ht=document.getElementById('v-heff-t');if(ht&&document.activeElement.id!=='sl-hsp')ht.textContent=' (→ '+Math.round(data.y)+'°)';"
         "var hs=document.getElementById('sl-hsp');if(hs&&document.activeElement.id!=='sl-hsp')hs.value=data.c;"
         "var ih=document.getElementById('ic-heat');if(ih)ih.className='icring'+(data.b?' active':'');"
@@ -2108,8 +2145,10 @@ void writePlxDetails(AsyncResponseStream *p) {
   if (plx_clock > 0) {
     long now = plx_clock + (long)age;
     time_t tt = (time_t)now; struct tm tmv; gmtime_r(&tt, &tmv);
-    p->printf("<tr><td class=\"label\">Klok</td><td class=\"value\" colspan=\"2\">%02d/%02d/%04d %02d:%02d:%02d "
-      "<span id=\"plx-clk\" data-t=\"%ld\" style=\"font-size:12px;\"></span></td></tr>",
+    p->printf("<tr><td class=\"label\">Klok</td><td class=\"value\">%02d/%02d/%04d %02d:%02d:%02d "
+      "<span id=\"plx-clk\" data-t=\"%ld\" style=\"font-size:12px;\"></span></td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" title=\"tijd van deze browser naar de Proliphix sturen\" onclick=\"var d=new Date();"
+      "fetch('/plx_clock?t='+(Math.floor(d.getTime()/1000)-d.getTimezoneOffset()*60));setTimeout(function(){location.reload();},5000);return false;\">gelijkzetten</a></td></tr>",
       tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900, tmv.tm_hour, tmv.tm_min, tmv.tm_sec, now);
     p->print("<script>(function(){var e=document.getElementById('plx-clk');if(!e)return;"
       "var d=new Date(),loc=Math.floor(d.getTime()/1000)-d.getTimezoneOffset()*60,df=parseInt(e.dataset.t)-loc;"
@@ -2139,7 +2178,8 @@ void writePlxDetails(AsyncResponseStream *p) {
   }
   { static const char* const AL[] = { "?", "&#128994; geen", "&#128993; let op", "&#128308; ALARM" };
     p->printf("<tr><td class=\"label\">Alarmen<br><span style=\"font-size:11px;color:#888;\">grenzen in te stellen op de Proliphix-webpagina</span></td>"
-      "<td class=\"value\" colspan=\"2\">te koud: %s &middot; te warm: %s &middot; filter: %s</td></tr>",
+      "<td class=\"value\">te koud: %s &middot; te warm: %s &middot; filter: %s</td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" title=\"komt meteen terug als de oorzaak er nog is\" onclick=\"fetch('/plx_alarm_clear');setTimeout(function(){location.reload();},5000);return false;\">wissen</a></td></tr>",
       AL[(plx_alarm[0] >= 1 && plx_alarm[0] <= 3) ? plx_alarm[0] : 0],
       AL[(plx_alarm[1] >= 1 && plx_alarm[1] <= 3) ? plx_alarm[1] : 0],
       AL[(plx_alarm[2] >= 1 && plx_alarm[2] <= 3) ? plx_alarm[2] : 0]);
@@ -2204,7 +2244,8 @@ void handleStatus(AsyncWebServerRequest *request) {
   if (plxActive()) {   // v1.18
     p->printf("<tr><td class=\"label\">Proliphix<br><span style=\"font-size:11px;color:#888;\">thermostaat regelt zelf</span></td>"
       "<td class=\"value\" id=\"v-plx\">%s</td>"
-      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"fetch('/plx_schedule');return false;\">terug naar schema</a></td></tr>",
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"fetch('/plx_schedule');return false;\">terug naar schema</a> "
+      "<a class=\"btn\" href=\"#\" title=\"huidig setpoint vasthouden, schema uit\" onclick=\"fetch('/plx_hold');return false;\">hold</a></td></tr>",
       plxStatusText());
     p->printf("<tr><td class=\"label\">Laatste opdracht</td><td class=\"value\" colspan=\"2\">%s</td></tr>",
       plx_last_cmd[0] ? plx_last_cmd : "nog geen");
@@ -2974,7 +3015,30 @@ void handlePlxDetails(AsyncWebServerRequest *request) {
 
 // v1.18: Proliphix terug naar zijn eigen schema (override/hold opheffen)
 void handlePlxSchedule(AsyncWebServerRequest *request) {
-  if (plxActive()) { plx_pend_sp10 = 0; plx_pend_sched = true; plx_pend_tries = 0; plx_next_at = 0; }
+  if (plxActive()) { plx_pend_sp10 = 0; plx_pend_hold = false; plx_pend_sched = true; plx_pend_tries = 0; plx_next_at = 0; }
+  request->send(200, "text/plain", "OK");
+}
+
+// v1.18d: Hold (vast setpoint, schema uit tot "terug naar schema")
+void handlePlxHold(AsyncWebServerRequest *request) {
+  if (plxActive()) { plx_pend_sched = false; plx_pend_hold = true; plx_pend_tries = 0; plx_next_at = 0; }
+  request->send(200, "text/plain", "OK");
+}
+
+// v1.18d: alarmen van de Proliphix wissen (komen meteen terug als de oorzaak er nog is)
+void handlePlxAlarmClear(AsyncWebServerRequest *request) {
+  if (plxActive()) { plx_pend_clear = true; plx_pend_tries = 0; plx_next_at = 0; }
+  request->send(200, "text/plain", "OK");
+}
+
+// v1.18d: klok van de Proliphix zetten. ?t = lokale tijd van de browser in s sinds 1970 (de Proliphix bewaart lokale tijd).
+void handlePlxClock(AsyncWebServerRequest *request) {
+  if (!plxActive() || !request->hasParam("t")) { request->send(400, "text/plain", "geen tijd"); return; }
+  long t = request->getParam("t")->value().toInt();
+  if (t < 1700000000L) { request->send(400, "text/plain", "ongeldige tijd"); return; }   // vóór nov 2023: onzin
+  plx_pend_clock_ms = millis();
+  plx_pend_clock = t;
+  plx_pend_tries = 0; plx_next_at = 0;
   request->send(200, "text/plain", "OK");
 }
 
@@ -3354,6 +3418,9 @@ void setup() {
   server.on("/toggle_heating_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleHeatingAuto(r); });
   server.on("/toggle_relay_manual", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleRelayManual(r); });
   server.on("/set_setpoint", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handleSetSetpoint(r); });
+  server.on("/plx_hold", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxHold(r); });          // v1.18d
+  server.on("/plx_alarm_clear", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxAlarmClear(r); });   // v1.18d
+  server.on("/plx_clock", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxClock(r); });        // v1.18d
   server.on("/plx_details", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxDetails(r); });   // v1.18c
   server.on("/plx_schedule", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handlePlxSchedule(r); });   // v1.18
   server.on("/toggle_sww_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleSWWAuto(r); });
