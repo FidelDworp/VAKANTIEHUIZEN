@@ -90,7 +90,7 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 ## 6. Open vragen
 
-- **30/11: omschakeling van op afstand mislukt** (Proliphix past zijn vaste IP pas toe na een herstart; zie [PROLIPHIX §12](PROLIPHIX.md)). Ter plaatse doen: modem `192.168.20.1` → Proliphix even van de stroom → port forwarding extern 8090 → `192.168.20.30:80`.
+- **30/11: netwerk van op afstand omgeschakeld naar `192.168.20.x`** ✅ (modem `192.168.20.1`, Proliphix vast `192.168.20.30`, port forwarding extern **8090** → `.30:80`). Zie [PROLIPHIX §12](PROLIPHIX.md). Ter plaatse nog: controller vast `192.168.20.10`, P1-dongle (DHCP-adres noteren), port forwarding voor de controller (bv. extern 8080 → `.10:80`).
 
 - **Verwarming via de Proliphix-API i.p.v. relais** (plan 29/11, v1.18): de Proliphix blijft thermostaat met schema's en vorstbeveiliging, de controller overrulet het setpoint via het netwerk. Zie [PROLIPHIX](PROLIPHIX.md). Lukt dat, dan is het relais niet nodig (blijft plan B) en kan de port forwarding van de Proliphix dicht. **Test 29/11 geslaagd:** de Proliphix antwoordt van buitenaf op **poort 80** (niet 8081, na te kijken in de modem).
 
