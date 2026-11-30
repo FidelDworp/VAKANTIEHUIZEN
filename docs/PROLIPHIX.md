@@ -130,6 +130,13 @@ FiDel wil de webinterface van de Proliphix van thuis kunnen blijven gebruiken. D
 - **Nu:** port forwarding blijft, maar met een **sterk wachtwoord** (het oude was zwak en kwam in een chat en de Terminal-geschiedenis terecht). Eventueel een andere externe poort dan 80. Risico dat blijft: oude firmware, onversleutelde login. Wordt er toch aan geprutst (Off, laag setpoint), dan mailt Apps Script v1.4 (Off, laag-temperatuuralarm).
 - **Later, beter:** **Tailscale in Ysermonde**, zoals de Raspberry Pi in de Sjalay (subnet router voor `192.168.20.0/24`). Dan is `http://192.168.20.30/` (en de controller) van overal bereikbaar, versleuteld, zonder port forwarding. Kan met een RPi, of met een toestel dat toch altijd aanstaat en Tailscale als subnet router ondersteunt (bv. een Apple TV). Daarna de port forwarding dicht.
 
+## 12. Les: netwerk omschakelen van op afstand (30/11)
+
+Poging om Ysermonde van op afstand naar `192.168.20.x` te zetten: Proliphix op Static `192.168.20.30` / gw `192.168.20.1` gezet (Submit), daarna de modem op `192.168.20.1`. Resultaat: de Proliphix **bleef op zijn oude DHCP-adres `192.168.0.217` draaien** (Telenet-lijst toonde dat adres): de NT10e past nieuwe netwerkinstellingen blijkbaar **pas toe na een herstart**. Gevolg: onbereikbaar (curl: timeout op de port forwarding naar `.30`).
+- **Oplossing:** modem terug op `192.168.0.1`, port forwarding extern 8090 → `192.168.0.217:80`.
+- **Les:** de omschakeling **ter plaatse** doen: modem op `192.168.20.1`, **Proliphix even van de stroom**, dan pas de port forwarding naar `.30`. Nooit van op afstand een toestel en de modem tegelijk omzetten zonder terugweg.
+- Externe poort is nu **8090** (intern 80). HTTP Port op de Proliphix zelf blijft **80**.
+
 ## 7. Nog te weten
 
 - **Poort:** van buitenaf antwoordt de Proliphix op **poort 80** (niet 8081). Lokaal waarschijnlijk ook 80; ter plaatse bevestigen met `http://192.168.20.30/`. Kijk in de modem welke port forwarding er echt naar de Proliphix wijst.

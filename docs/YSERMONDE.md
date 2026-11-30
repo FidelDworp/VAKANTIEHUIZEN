@@ -90,6 +90,8 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 ## 6. Open vragen
 
+- **30/11: omschakeling van op afstand mislukt** (Proliphix past zijn vaste IP pas toe na een herstart; zie [PROLIPHIX §12](PROLIPHIX.md)). Ter plaatse doen: modem `192.168.20.1` → Proliphix even van de stroom → port forwarding extern 8090 → `192.168.20.30:80`.
+
 - **Verwarming via de Proliphix-API i.p.v. relais** (plan 29/11, v1.18): de Proliphix blijft thermostaat met schema's en vorstbeveiliging, de controller overrulet het setpoint via het netwerk. Zie [PROLIPHIX](PROLIPHIX.md). Lukt dat, dan is het relais niet nodig (blijft plan B) en kan de port forwarding van de Proliphix dicht. **Test 29/11 geslaagd:** de Proliphix antwoordt van buitenaf op **poort 80** (niet 8081, na te kijken in de modem).
 
 - **Shelly Plug op de voeding van de controller** (idee 27/11, zoals in de Sjalay): via de Shelly-app de controller van op afstand echt stroomloos maken en weer aanzetten, ook als hij niet meer reageert. Wist meteen ook een login-blokkering. Nog te beslissen en aan te kopen.
