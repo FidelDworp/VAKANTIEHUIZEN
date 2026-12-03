@@ -120,6 +120,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.7 (3/12) | Kolom S **Branduren (u)**: uren met 2 decimalen (de controllers sturen minuten in `bu`). Bestaande rijen eenmalig omgerekend door Installeren / herstellen (of vanzelf bij de eerste POST) |
 | v1.6 (3/12) | **Opkuis:** menu **Vakantiehuizen** in de Sheet met 4 functies (Installeren / herstellen · Testmails sturen · Alarmen wissen · Huislijst herbouwen); al de rest intern (`_`). Oude functies weg (archief v1.3, losse tests, setupHeaders, stopNoDataFor). Trigger heet nu `uurlijkseControle` (Installeren vervangt de oude). Kolom S Branduren = key `bu` (oudere rijen `plx_bu`) |
 | v1.5 (3/12) | **Nieuwe kolomvolgorde per soort** (A–C identiteit · D–J temperaturen · K–O vocht · P–S verwarming · T–V SWW · W–Y licht/beweging · Z–AE verlichting · AF–AX elektriciteit · AY–BC gas/water · BD–BM diagnose). Namen: Temp1 → Kamer (°C), Temp2 → DHT22 (°C), Kamer → Huis. `herschikKolommen()` verplaatst de bestaande kolommen (data blijft); doPost doet het vanzelf bij de eerste POST |
 | v1.4a (3/12) | Kolom 65 (BM) **DS kamer (°C)** = `dsk` (enkel Ysermonde/Proliphix). Ontbrekende koppen achteraan worden bij de eerste POST vanzelf ingevuld |

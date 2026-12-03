@@ -1,5 +1,5 @@
 // ============================================================
-// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER — Google Apps Script v1.6 (3 dec 2026)
+// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER — Google Apps Script v1.7 (3 dec 2026)
 // Ontvangt de JSON van de vakantiehuis-controllers (één sketch voor Sjalay en Ysermonde) en logt
 // naar ÉÉN Sheet, tabblad "Data", voor alle huizen. Huisfilter: keuzelijst in C1.
 // Waarschuwingsmails per huis: vorst (kamer/boiler/kelder), "geen data", Proliphix (Ysermonde).
@@ -11,6 +11,8 @@
 //
 // Kolommen: tabel COLUMNS hieronder, in dezelfde groepsvolgorde als /json (sketch v1.18h+).
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md in de repo VAKANTIEHUIZEN.
+//   v1.7: Branduren in uren met 2 decimalen (controllers sturen minuten); oude rijen omgerekend door
+//         Installeren / herstellen (of vanzelf bij de eerste POST).
 //   v1.6: opkuis (menu, 4 functies), kolom Branduren = key "bu" (eigen teller of Proliphix, sketch v1.19).
 //
 // ⚠️  NA ELKE UPDATE: Implementeren → Implementaties beheren → potlood (Bewerken) → Versie: "Nieuwe versie"
@@ -27,7 +29,7 @@ const HEADER_ROWS = 2;      // Rij 1 = keuzelijst (C1) + titel (D1), Rij 2 = kol
 const SHEET_NAME  = "Data"; // naam van het tabblad met de logrijen
 const FILTER_CELL = "C1";   // keuzelijst huisfilter (boven de kolom "Huis")
 const ROOM_COL    = 3;      // kolom C = Huis (room-naam van de controller)
-const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.6";
+const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.7";
 // ============================================================
 
 // null/undefined (ongeldige of ontbrekende meting) -> lege cel; anders de waarde (0 blijft 0)
@@ -53,6 +55,12 @@ function gasTime_(v) {
 //    'Installeren / herstellen' (verplaatst de bestaande kolommen mee, data blijft).
 // ------------------------------------------------------------
 function k_(key) { return function (d) { return blank_(d[key]); }; }
+// v1.7: minuten -> uren met 2 decimalen; leeg blijft leeg
+function minNaarUur_(v) {
+  if (v === null || v === undefined || v === "") return "";
+  const n = Number(v);
+  return isFinite(n) ? Math.round(n / 60 * 100) / 100 : "";
+}
 
 const COLUMNS = [
   // "old" = vroegere kop (≤ v1.4a), zodat herschikKolommen_ de kolom terugvindt na een naamswijziging.
@@ -81,7 +89,8 @@ const COLUMNS = [
   { h: "Verwarming",     w: 70,  f: "0",   val: k_("J") },                                                // P  J verwarming aanwezig (0/1)
   { h: "HEAT",           w: 45,  val: function (d) { return d.b || 0; } },                                // Q  b ketelvraag
   { h: "Set (°C)",       w: 55,  f: "0.0", val: function (d) { return d.y != null ? d.y : (d.c || 0); } },// R  y effectief setpoint
-  { h: "Branduren (min)", w: 70, val: function (d) { return blank_(d.bu != null ? d.bu : d.plx_bu); } },  // S  bu (v1.6; oudere rijen: plx_bu)
+  { h: "Branduren (u)",  w: 70,  f: "0.00", old: "Branduren (min)", conv: minNaarUur_,                   // S  bu (min) -> uren (v1.7)
+    val: function (d) { return minNaarUur_(d.bu != null ? d.bu : d.plx_bu); } },
 
   // ---- 5. Sanitair warm water ----
   { h: "SWW-boiler",     w: 70,  f: "0",   val: k_("K") },                                                // T  K SWW-boiler aanwezig (0/1)
@@ -523,11 +532,12 @@ function herschikKolommen_() {
     if (sheet.getMaxColumns() < NUM_COLS) sheet.insertColumnsAfter(sheet.getMaxColumns(), NUM_COLS - sheet.getMaxColumns());
     const lastCol = Math.max(sheet.getLastColumn(), NUM_COLS);
     let kop = sheet.getRange(2, 1, 1, lastCol).getValues()[0].map(function (v) { return String(v || ""); });
-    const ontbreekt = [];
+    const ontbreekt = [], omgerekend = [];
     for (let i = 0; i < NUM_COLS; i++) {
       const c = COLUMNS[i];
       let pos = kop.indexOf(c.h);
-      if (pos < 0 && c.old) pos = kop.indexOf(c.old);
+      let viaOud = false;
+      if (pos < 0 && c.old) { pos = kop.indexOf(c.old); viaOud = pos >= 0; }
       if (pos < 0) {                                           // kolom bestaat nog niet: lege kolom invoegen op zijn plaats
         ontbreekt.push(c.h);
         sheet.insertColumnBefore(i + 1);
@@ -538,6 +548,13 @@ function herschikKolommen_() {
         sheet.moveColumns(sheet.getRange(1, pos + 1, sheet.getMaxRows(), 1), i + 1);
         const v = kop.splice(pos, 1)[0];
         kop.splice(i, 0, v);
+      }
+      // v1.7: andere eenheid (bv. minuten -> uren): bestaande waarden omrekenen, één keer (kop krijgt hierna de nieuwe naam)
+      const nData = sheet.getLastRow() - HEADER_ROWS;
+      if (viaOud && c.conv && nData > 0) {
+        const r = sheet.getRange(HEADER_ROWS + 1, i + 1, nData, 1);
+        r.setValues(r.getValues().map(function (row) { return [c.conv(row[0])]; }));
+        omgerekend.push(c.h);
       }
     }
     // koppen (nieuwe namen), breedtes en notaties
@@ -554,7 +571,8 @@ function herschikKolommen_() {
     const keuze = String(sheet.getRange(FILTER_CELL).getValue() || "ALL");
     applyRoomFilter_(sheet, keuze);
     Logger.log("Kolommen herschikt (" + NUM_COLS + " kolommen)." +
-      (ontbreekt.length ? " Niet gevonden (lege kolom ingevoegd): " + ontbreekt.join(", ") : ""));
+      (ontbreekt.length ? " Niet gevonden (lege kolom ingevoegd): " + ontbreekt.join(", ") : "") +
+      (omgerekend.length ? " Omgerekend: " + omgerekend.join(", ") + "." : ""));
   } finally {
     lock.releaseLock();
   }
