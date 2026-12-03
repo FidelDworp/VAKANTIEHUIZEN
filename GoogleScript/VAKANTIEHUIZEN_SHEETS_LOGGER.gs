@@ -1,5 +1,5 @@
 // ============================================================
-// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER - Google Apps Script v1.4
+// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER - Google Apps Script v1.4a
 // Ontvangt JSON-push van de vakantiehuis-controllers (ESP32-C6, één sketch voor
 // Sjalay en Ysermonde) en logt naar ÉÉN Google Sheet, tabblad "Data", voor alle huizen
 // (zelfde URL in /settings van elk huis). Huisfilter: keuzelijst in C1 (ALL of één huis),
@@ -33,6 +33,9 @@
 //                   tijd), hold langer dan PLX_HOLD_DAYS dagen (herinnering elke dag).
 //                 Na het plakken: Implementeren -> Implementaties beheren -> potlood -> Versie: Nieuwe
 //                 versie -> Implementeren (zelfde URL). Test: testPlxAlarm() (huis "TEST").
+// v1.4a (3dec26): kolom 65 (BM) "DS kamer (°C)" = key dsk: de eigen DS-kamersensor als Temp1 de
+//                 Proliphix is (Ysermonde, sketch v1.18g). Sjalay stuurt dsk niet -> lege cel.
+//                 Koppen van nieuwe kolommen worden bij de eerste POST vanzelf ingevuld.
 //                 Ontbrekende keys (oudere sketch, functie niet aanwezig) -> lege cel.
 //                 Kolommen worden uit één tabel (COLUMNS) opgebouwd: kop, key, notatie, breedte.
 //                 Eén Sheet voor alle huizen: keuzelijst in C1 (ALL + elke room-naam die ooit
@@ -60,7 +63,7 @@ const HEADER_ROWS = 2;      // Rij 1 = keuzelijst (C1) + titel (D1), Rij 2 = kol
 const SHEET_NAME  = "Data"; // naam van het tabblad met de logrijen
 const FILTER_CELL = "C1";   // keuzelijst huisfilter (boven de kolom "Kamer")
 const ROOM_COL    = 3;      // kolom C = Kamer (room-naam van de controller)
-const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.4";
+const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.4a";
 // ============================================================
 
 // null/undefined (ongeldige of ontbrekende meting) -> lege cel; anders de waarde (0 blijft 0)
@@ -168,8 +171,9 @@ const COLUMNS = [
   { h: "DHT fouten",     w: 55,  val: k_("C") },                                                          // BK C
   // ---- 9. v1.4: Proliphix ----
   { h: "Branduren (min)", w: 70, val: k_("plx_bu") },                                                     // BL plx_bu
+  { h: "DS kamer (°C)",  w: 60,  f: "0.0", val: k_("dsk") },                                              // BM dsk (v1.4a)
 ];
-const NUM_COLS = COLUMNS.length;  // 64 = A..BL
+const NUM_COLS = COLUMNS.length;  // 65 = A..BM
 
 function getLogSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -193,11 +197,12 @@ function doPost(e) {
     sheet.appendRow(row);
     // v1.4: kop van een nieuwe kolom vanzelf invullen (rij 2), zonder het blad opnieuw op te bouwen
     try {
-      const hc = sheet.getRange(2, NUM_COLS);
-      if (!hc.getValue() && sheet.getRange(2, 1).getValue() === COLUMNS[0].h) {
-        hc.setValue(COLUMNS[NUM_COLS - 1].h).setFontSize(10).setFontColor("#ffffff").setBackground("#000000")
-          .setHorizontalAlignment("center").setVerticalAlignment("middle").setWrap(true);
-        sheet.setColumnWidth(NUM_COLS, COLUMNS[NUM_COLS - 1].w || 60);
+      if (sheet.getRange(2, 1).getValue() === COLUMNS[0].h) {
+        for (let c = NUM_COLS; c >= 1 && !sheet.getRange(2, c).getValue(); c--) {   // v1.4a: alle ontbrekende koppen achteraan
+          sheet.getRange(2, c).setValue(COLUMNS[c - 1].h).setFontSize(10).setFontColor("#ffffff").setBackground("#000000")
+            .setHorizontalAlignment("center").setVerticalAlignment("middle").setWrap(true);
+          sheet.setColumnWidth(c, COLUMNS[c - 1].w || 60);
+        }
       }
     } catch (err) { Logger.log("Kop fout: " + err); }
     sheet.getRange(sheet.getLastRow(), 1, 1, NUM_COLS).setNumberFormats([colFormats_()]);
@@ -642,7 +647,7 @@ function setupHeaders() {
   sheet.setFrozenColumns(1);
   rebuildRoomList();                         // keuzelijst uit de bestaande data (bv. "Sjalay")
   sheet.getRange(FILTER_CELL).setValue("ALL");
-  Logger.log("Headers aangemaakt: " + NUM_COLS + " kolommen (A t/m BL). MAX_ROWS = " + MAX_ROWS);
+  Logger.log("Headers aangemaakt: " + NUM_COLS + " kolommen (A t/m BM). MAX_ROWS = " + MAX_ROWS);
 }
 
 // ============================================================

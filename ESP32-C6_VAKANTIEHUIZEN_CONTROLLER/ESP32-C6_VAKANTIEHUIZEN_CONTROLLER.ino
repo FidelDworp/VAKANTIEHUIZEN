@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18f — 29 nov 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18g — 3 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,9 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18f: /json met Proliphix-branduren (plx_bu), klok (plx_ck) en alarmcode (plx_al) voor
+// Huidige versie v1.18g: met Proliphix stuurt /json ook de eigen DS-kamersensor mee (dsk) -> Sheet-kolom
+//   "DS kamer" (Apps Script v1.4a). Zonder Proliphix (Sjalay) niet: daar is die waarde al Temp1 (d).
+// v1.18f: /json met Proliphix-branduren (plx_bu), klok (plx_ck) en alarmcode (plx_al) voor
 //   de Sheet-kolom "Branduren" en de waarschuwingsmails van Apps Script v1.4.
 // v1.18e: Proliphix-verhuurperiodes (special days: datum + dagen + dagtype, 20 vakjes) bekijken,
 //   toevoegen en verwijderen in /advanced; branduren-teller op 0 zetten.
@@ -135,7 +137,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18f"
+#define VH_VERSION "1.18g"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1719,6 +1721,8 @@ String plxJsonPart() {
   if (plx_det_at && plx_uptime >= 0 && plx_uptime + (long)((millis() - plx_det_at) / 1000UL) < 3600L) al |= 16;   // 16: herstart < 1 u geleden
   if (f && plx_sbst == 2) al |= 32;                                 // 32: hold actief (herinnering na enkele dagen)
   o += ",\"plx_al\":"; o += al;
+  // v1.18g: eigen DS-kamersensor (d is hier de Proliphix); null als hij ontbreekt
+  { char b2[12]; dsRoleJson(b2, sizeof(b2), ds_primary); o += ",\"dsk\":"; o += b2; }
   return o;
 }
 

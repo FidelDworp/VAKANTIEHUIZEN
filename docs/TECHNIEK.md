@@ -62,7 +62,7 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 
 - **Sheet:** `*R-VAKANTIEHUIZEN_Log`, tabblad **"Data"** (rij 1 titel, rij 2 koppen, data vanaf rij 3); oude data in "Archief v1.2". **Eén Sheet en één web-app-URL voor alle huizen.**
 - **Web-app-URL** (in `/settings` van elk huis): `https://script.google.com/macros/s/AKfycby95iiPEI0Zd7wKGgo_FXL5UD9LWJ4vu3GO_RVnOFa9mlxIM8lr7NjRh6w0aTfXKiT_kg/exec`
-- **Script:** `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` **v1.4**. 64 kolommen A–BL per soort data: A–C identiteit · D–M verwarming en binnenklimaat · N–P andere temperaturen · Q–T SWW · U–AP elektriciteit en gas · AQ–AS water · AT–BB licht, pixels, beweging · BC–BK controller en diagnose · BL branduren Proliphix (v1.4). Proliphix-mails: zie [PROLIPHIX §9](PROLIPHIX.md). Tabel `COLUMNS` in het script; nieuwe kolommen enkel achteraan. `MAX_ROWS` 50 000 voor alle huizen samen.
+- **Script:** `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` **v1.4a**. 65 kolommen A–BM per soort data: A–C identiteit · D–M verwarming en binnenklimaat · N–P andere temperaturen · Q–T SWW · U–AP elektriciteit en gas · AQ–AS water · AT–BB licht, pixels, beweging · BC–BK controller en diagnose · BL branduren Proliphix (v1.4) · BM DS kamer (v1.4a, enkel met Proliphix). Proliphix-mails: zie [PROLIPHIX §9](PROLIPHIX.md). Tabel `COLUMNS` in het script; nieuwe kolommen enkel achteraan. `MAX_ROWS` 50 000 voor alle huizen samen.
 - **Huisfilter:** keuzelijst in **C1** (ALL of één huis; verbergt rijen, wist niets). De filter begint op rij 1 (v1.3b): de filterknopjes staan in de zwarte balk, niet in de kolomkoppen. `rebuildRoomList()` bouwt de lijst uit kolom C.
 - **Vorstalarm per mail, per huis:** kamer < 3 °C, boiler < 4 °C (enkel als SWW aanwezig), kelder < 2 °C; herstel boven alarm + 1,5 °C; max. 1 mail per 6 u; "geen data" na 3 u (uurlijkse trigger). Mail naar Filip via zijn eigen Gmail.
 - **Updaten:** code plakken en opslaan → **Implementeren → Implementaties beheren → potlood → Nieuwe versie** (anders draait de oude code) → indien nodig `setupHeaders()`. **Nooit "Nieuwe implementatie"** (nieuwe URL, logging stopt). Bij script én sketch: eerst het script.
@@ -102,6 +102,7 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `H` | CO2 (ppm), SCD41 (gepland v1.18) | CO2 |
 | `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.19) | Vocht-bron |
 | `J` / `K` | Verwarming / SWW-boiler aanwezig | Verwarming / SWW-boiler |
+| `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | BM DS kamer |
 | `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min, kolom BL), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | BL Branduren |
 | `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx` | v1.18, enkel met Proliphix: vers (0/1), temp en setpoint (°C), schemastatus (1 schema, 2 hold, 3 override), modus, statustekst. Dan ook `d` = Proliphix-temp (null als ouder dan 3 min), `b` = Proliphix verwarmt, `y` = Proliphix-setpoint | – (niet gelogd) |
 | `pa` | P1-status: 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data (waarden `null` als ouder dan 60 s) | P1 status |

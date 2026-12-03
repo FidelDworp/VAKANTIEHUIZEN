@@ -4,6 +4,10 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.18g (3dec26) — DS-kamersensor naar de Sheet (Ysermonde)
+- Met Proliphix stuurt `/json` ook **`dsk`** = de eigen DS-kamersensor (null als hij ontbreekt). `d` (Temp1) is daar de Proliphix. Zonder Proliphix (Sjalay) wordt `dsk` **niet** meegestuurd: daar is die waarde al Temp1, dus niets dubbel.
+- Voor Apps Script **v1.4a** (kolom BM "DS kamer (°C)"). In Ysermonde hangt de RoomSense boven de TV in de leefruimte (DS, DHT, LDR, PIR); de controllerbox in de badkamer boven de gasbrander.
+
 ### v1.18f (29nov26) — branduren en alarmcode naar de Sheet
 - `/json` (enkel met Proliphix): **`plx_bu`** branduren (min, teller), **`plx_ck`** klok van de Proliphix nu (lokale tijd, s), **`plx_al`** alarmbits: 1 geen antwoord > 1 u · 2 laag-temperatuuralarm · 4 Off · 16 herstart < 1 u · 32 hold. Voor Apps Script **v1.4** (kolom Branduren + mails).
 
@@ -106,6 +110,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.4a (3/12) | Kolom 65 (BM) **DS kamer (°C)** = `dsk` (enkel Ysermonde/Proliphix). Ontbrekende koppen achteraan worden bij de eerste POST vanzelf ingevuld |
 | v1.4 (29/11) | Kolom 64 (BL) **Branduren (min)** = `plx_bu` (kop vanzelf bij de eerste POST). **Proliphix-mails** per huis met herstelmelding: geen antwoord > 1 u, laag-temperatuuralarm, Off, herstart, klok > 10 min fout, hold > 3 dagen (dan elke dag). `testPlxAlarm()` |
 | v1.3b (27/11) | Huisfilter begint op rij 1 (zwarte balk) i.p.v. de koprij: de filterknopjes staan niet meer in de kolomkoppen (die wrapten). Criterium = formule "koprij of gekozen huis" |
 | v1.3a (25/11) | Archief-functie: eerst vastgezette rijen/kolommen losmaken, archief overslaan als "Data" leeg is |
