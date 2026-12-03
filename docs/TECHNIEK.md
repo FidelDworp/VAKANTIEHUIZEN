@@ -74,14 +74,14 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 
 Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`; ontbrekende waarde = `null` = lege cel. **Sleutels niet wijzigen zonder akkoord.**
 
-| Key | Betekenis | Sheet-kolom |
+| Key | Betekenis | Sheet-kolom (v1.5) |
 |---|---|---|
-| `room` | Room-naam | Kamer |
+| `room` | Room-naam | Huis |
 | `a` | Uptime (s) | Uptime (s) |
 | `b` | Ketelvraag (relais 1) | HEAT |
 | `c` | Verwarmings-setpoint (schuiver) | *(niet gelogd)* |
-| `d` | Kamertemperatuur (effectief) | Temp1 (°C) |
-| `e` / `f` / `g` | DHT22-temperatuur / vocht (%) / dauwpunt | Temp2 / Vocht / Dauwpt |
+| `d` | Kamertemperatuur (effectief) | Kamer (°C) |
+| `e` / `f` / `g` | DHT22-temperatuur / vocht (%) / dauwpunt | DHT22 / Vocht / Dauwpt |
 | `h` | Dauwpuntcorrectie actief (setpoint < dauwpunt + marge) | Dew Alert |
 | `i` / `j` / `k` | SWW-pomp / boiler-setpoint / boilertemperatuur | SWW pomp / SWW Set / Boiler |
 | `l` | LDR (0 = donker, 100 = fel) | Licht LDR |
@@ -102,8 +102,8 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `H` | CO2 (ppm), SCD41 (gepland v1.18) | CO2 |
 | `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.19) | Vocht-bron |
 | `J` / `K` | Verwarming / SWW-boiler aanwezig | Verwarming / SWW-boiler |
-| `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | BM DS kamer |
-| `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min, kolom BL), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | BL Branduren |
+| `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | DS kamer (E) |
+| `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | Branduren (S) |
 | `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx` | v1.18, enkel met Proliphix: vers (0/1), temp en setpoint (°C), schemastatus (1 schema, 2 hold, 3 override), modus, statustekst. Dan ook `d` = Proliphix-temp (null als ouder dan 3 min), `b` = Proliphix verwarmt, `y` = Proliphix-setpoint | – (niet gelogd) |
 | `pa` | P1-status: 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data (waarden `null` als ouder dan 60 s) | P1 status |
 | `pb` / `pc` `pd` `pe` | Vermogen totaal / L1–L3 (W, negatief = injectie) | Vermogen / L1–L3 |
