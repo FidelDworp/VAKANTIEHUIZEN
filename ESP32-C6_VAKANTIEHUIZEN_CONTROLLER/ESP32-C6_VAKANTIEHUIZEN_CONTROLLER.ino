@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18g — 3 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.18h — 3 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,7 +12,10 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18g: met Proliphix stuurt /json ook de eigen DS-kamersensor mee (dsk) -> Sheet-kolom
+// Huidige versie v1.18h: /json in dezelfde groepsvolgorde als de Sheet (Apps Script v1.5): identiteit,
+//   temperaturen, vocht, verwarming, SWW, licht/beweging, verlichting, elektriciteit, gas/water, diagnose.
+//   Zelfde sleutels en waarden; enkel de volgorde verandert.
+// v1.18g: met Proliphix stuurt /json ook de eigen DS-kamersensor mee (dsk) -> Sheet-kolom
 //   "DS kamer" (Apps Script v1.4a). Zonder Proliphix (Sjalay) niet: daar is die waarde al Temp1 (d).
 // v1.18f: /json met Proliphix-branduren (plx_bu), klok (plx_ck) en alarmcode (plx_al) voor
 //   de Sheet-kolom "Branduren" en de waarschuwingsmails van Apps Script v1.4.
@@ -137,7 +140,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18g"
+#define VH_VERSION "1.18h"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1721,9 +1724,7 @@ String plxJsonPart() {
   if (plx_det_at && plx_uptime >= 0 && plx_uptime + (long)((millis() - plx_det_at) / 1000UL) < 3600L) al |= 16;   // 16: herstart < 1 u geleden
   if (f && plx_sbst == 2) al |= 32;                                 // 32: hold actief (herinnering na enkele dagen)
   o += ",\"plx_al\":"; o += al;
-  // v1.18g: eigen DS-kamersensor (d is hier de Proliphix); null als hij ontbreekt
-  { char b2[12]; dsRoleJson(b2, sizeof(b2), ds_primary); o += ",\"dsk\":"; o += b2; }
-  return o;
+  return o;   // v1.18h: dsk staat nu bij de temperaturen in getJSON()
 }
 
 // ============== v1.14: HOMEWIZARD P1-METER ==============
@@ -1824,9 +1825,10 @@ static void jAdd(String &o, const char *key, float v, uint8_t dec) {
   char b[24]; snprintf(b, sizeof(b), "%.*f", dec, v); o += b;
 }
 
+// v1.18h: in twee delen voor de groepsvolgorde: elektriciteit (pa..pr, pu) en gas/water (ps, pt, wa)
 String p1JsonPart() {
   String o;
-  o.reserve(420);
+  o.reserve(380);
   uint8_t st = p1_status;
   if (st == 0 && !p1Fresh()) st = 1;                      // te lang geen geslaagde lezing
   o += ",\"pa\":"; o += st;
@@ -1835,10 +1837,14 @@ String p1JsonPart() {
   jAdd(o, "pj", p1.tariff, 0); jAdd(o, "pk", p1.avg, 0); jAdd(o, "pl", p1.peak, 0);
   jAdd(o, "pm", p1.u1, 1);  jAdd(o, "pn", p1.u2, 1);  jAdd(o, "po", p1.u3, 1);
   jAdd(o, "pp", p1.i1, 2);  jAdd(o, "pq", p1.i2, 2);  jAdd(o, "pr", p1.i3, 2);
+  jAdd(o, "pu", p1.pfail, 0);
+  return o;
+}
+String p1GasWaterJsonPart() {   // v1.18h
+  String o;
   jAdd(o, "ps", p1.gas, 3);
   o += ",\"pt\":";
   if (p1Fresh() && p1.gas_ts[0]) { o += "\""; o += p1.gas_ts; o += "\""; } else o += "null";
-  jAdd(o, "pu", p1.pfail, 0); jAdd(o, "pv", p1.wifi, 0);
   o += ",\"wa\":2";                                     // watermeter: nog niet ingesteld
   return o;
 }
@@ -1866,30 +1872,41 @@ String getJSON() {
     if (plxFresh() && !isnan(plx_t)) snprintf(d_s, sizeof(d_s), "%.1f", plx_t);
     else strlcpy(d_s, "null", sizeof(d_s));
   } else snprintf(d_s, sizeof(d_s), "%.1f", room_temp);
-  char buf[640];
-  snprintf(buf, sizeof(buf),
-    "{\"room\":\"%s\","
-    "\"a\":%lu,\"b\":%d,\"c\":%d,\"d\":%s,\"e\":%s,\"f\":%s,\"g\":%.1f,\"h\":%d,"
-    "\"i\":%d,\"j\":%d,\"k\":%.1f,"
-    "\"l\":%d,\"m\":%d,\"n\":%d,\"o\":%d,\"p\":%d,\"q\":%d,\"r\":\"%s\",\"s\":%d,\"t\":%d,"
-    "\"u\":%d,\"v\":%u,\"w\":%u,\"x\":%d,\"y\":%.1f,"
-    "\"z\":\"%s\",\"A\":%u,\"B\":%u,\"C\":%u,\"D\":%u,\"E\":%s,\"F\":%s,\"G\":%s,"
-    "\"J\":%d,\"K\":%d}",
-    room_id,
-    upt, heating_on ? 1 : 0, heating_setpoint, d_s, e_s, f_s, dew, dew_alert ? 1 : 0,
-    sww_on ? 1 : 0, boiler_setpoint, temp_boiler,
-    light_ldr, nacht ? 1 : 0, bed ? 1 : 0, (int)neo_r, (int)neo_g, (int)neo_b, pixAan, pixel0_mode, mov1_triggers,
-    ap_mode_active ? 0 : WiFi.RSSI(), (unsigned)(ESP.getFreeHeap()/1024), (unsigned)(ESP.getMaxAllocHeap()/1024), ds_count,
-    effective_setpoint,   // y: effectieve setpoint (dauwpuntcorrectie) — enkel voor live-UI, bewust niet gelogd naar Sheets
-    reset_reason_txt, (unsigned)boot_count, (unsigned)dht_fail_streak, (unsigned)dht_fail_total, (unsigned)sheets_fail_total,
-    E_s, F_s, G_s,        // v1.4: z reset-reden, A boots, B DHT-reeks, C DHT-fouten, D POST-fouten, E/F/G kelder/ketelpomp/retour
-    feat_heat ? 1 : 0, feat_sww ? 1 : 0);   // v1.12: J/K functies aanwezig
-  // v1.14: P1-blok (pa..pv) en watermeter (wa) achteraan toevoegen
-  String out(buf);
-  out.remove(out.length() - 1);   // afsluitende }
+  // v1.18h: opbouw per groep, in dezelfde volgorde als de Sheet (Apps Script v1.5). Sleutels ongewijzigd.
+  char dsk_s[12];
+  dsRoleJson(dsk_s, sizeof(dsk_s), ds_primary);
+  char b[128];
+  String out;
+  out.reserve(1100);
+  // 1. identiteit
+  snprintf(b, sizeof(b), "{\"room\":\"%s\",\"a\":%lu", room_id, upt); out += b;
+  // 2. temperaturen: kamer (regeling), DS kamer (enkel met Proliphix), DHT22, kelder, boiler, ketelpomp, retour
+  out += ",\"d\":"; out += d_s;
+  if (plxActive()) { out += ",\"dsk\":"; out += dsk_s; }
+  snprintf(b, sizeof(b), ",\"e\":%s,\"E\":%s,\"k\":%.1f,\"F\":%s,\"G\":%s", e_s, E_s, temp_boiler, F_s, G_s); out += b;
+  // 3. vocht en lucht
+  snprintf(b, sizeof(b), ",\"f\":%s,\"g\":%.1f,\"h\":%d", f_s, dew, dew_alert ? 1 : 0); out += b;
+  // 4. verwarming (+ Proliphix)
+  snprintf(b, sizeof(b), ",\"J\":%d,\"b\":%d,\"c\":%d,\"y\":%.1f",
+    feat_heat ? 1 : 0, heating_on ? 1 : 0, heating_setpoint, effective_setpoint); out += b;
+  out += plxJsonPart();
+  // 5. sanitair warm water
+  snprintf(b, sizeof(b), ",\"K\":%d,\"i\":%d,\"j\":%d", feat_sww ? 1 : 0, sww_on ? 1 : 0, boiler_setpoint); out += b;
+  // 6. licht en beweging
+  snprintf(b, sizeof(b), ",\"l\":%d,\"m\":%d,\"t\":%d", light_ldr, nacht ? 1 : 0, mov1_triggers); out += b;
+  // 7. verlichting
+  snprintf(b, sizeof(b), ",\"n\":%d,\"o\":%d,\"p\":%d,\"q\":%d,\"r\":\"%s\",\"s\":%d",
+    bed ? 1 : 0, (int)neo_r, (int)neo_g, (int)neo_b, pixAan, pixel0_mode); out += b;
+  // 8. elektriciteit (P1)
   out += p1JsonPart();
-  out += plxJsonPart();   // v1.18
-  out += "}";
+  // 9. gas en water
+  out += p1GasWaterJsonPart();
+  // 10. diagnose
+  { String pv; jAdd(pv, "pv", p1.wifi, 0); out += pv; }
+  snprintf(b, sizeof(b), ",\"u\":%d,\"v\":%u,\"w\":%u,\"z\":\"%s\"",
+    ap_mode_active ? 0 : WiFi.RSSI(), (unsigned)(ESP.getFreeHeap()/1024), (unsigned)(ESP.getMaxAllocHeap()/1024), reset_reason_txt); out += b;
+  snprintf(b, sizeof(b), ",\"A\":%u,\"D\":%u,\"x\":%d,\"B\":%u,\"C\":%u}",
+    (unsigned)boot_count, (unsigned)sheets_fail_total, ds_count, (unsigned)dht_fail_streak, (unsigned)dht_fail_total); out += b;
   return out;
 }
 

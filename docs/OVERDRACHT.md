@@ -23,7 +23,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | Stabiliteit | v1.14: 44 u zonder herstart; v1.14d: eerste rijen OK | 24 u zonder herstart (26→27/11) |
 | Bijzonder | DHT22 dood sinds 26/10 (power cycle nodig, Shelly Plug bij volgend bezoek) | geen RoomSense aangesloten (sensoren leeg, relais geblokkeerd); P1-dongle besteld |
 
-**Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script v1.4a (vanaf 3/12, plakken + nieuwe versie implementeren), beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (kolom C = huis, BF = reset-reden, BG = boots, BH = POST-fouten).
+**Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script v1.5 (vanaf 3/12: plakken, nieuwe versie implementeren, `herschikKolommen()`), beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (v1.5: kolom C = huis, D = kamertemp, BH = reset-reden, BI = boots, BJ = POST-fouten).
 
 **Gesprek afgesloten 28/11:** Sjalay op v1.17 (terugzetten getest), Ysermonde-bord op v1.16 (v1.17 mag erop), configbestanden in `bin/`, `docs/CONTROLLER_VERVANGEN.md` (browserflash nog niet getest met een reservebord). Dezelfde functies (config bewaren/terugzetten, netwerklessen, vervangprocedure) zitten in de ROOM-sketch v3.12/v3.13 (repo ESP32C6_ROOMS).
 
@@ -41,6 +41,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.18e** | **Verhuurperiodes** (special days) en branduren op 0, in `/advanced` | 29/11 geschreven; test |
 | **v1.18f** | **Branduren** naar de Sheet + **waarschuwingsmails** (Apps Script v1.4) | 29/11 geschreven; script plakken; test |
 | **v1.18g** | **DS-kamersensor** naar de Sheet (`dsk`, kolom BM, enkel met Proliphix) + Apps Script v1.4a | 3/12 geschreven; test |
+| **v1.18h** | `/json` in dezelfde groepsvolgorde als de Sheet + Apps Script v1.5 (kolommen per soort, `herschikKolommen()`) | 3/12 geschreven; test |
 | v1.19 | SCD41: CO2 tonen en loggen (key `H`) | na v1.18 |
 | v1.20 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.19 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |

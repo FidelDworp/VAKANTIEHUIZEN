@@ -1,5 +1,5 @@
 // ============================================================
-// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER - Google Apps Script v1.4a
+// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER - Google Apps Script v1.5
 // Ontvangt JSON-push van de vakantiehuis-controllers (ESP32-C6, één sketch voor
 // Sjalay en Ysermonde) en logt naar ÉÉN Google Sheet, tabblad "Data", voor alle huizen
 // (zelfde URL in /settings van elk huis). Huisfilter: keuzelijst in C1 (ALL of één huis),
@@ -36,6 +36,13 @@
 // v1.4a (3dec26): kolom 65 (BM) "DS kamer (°C)" = key dsk: de eigen DS-kamersensor als Temp1 de
 //                 Proliphix is (Ysermonde, sketch v1.18g). Sjalay stuurt dsk niet -> lege cel.
 //                 Koppen van nieuwe kolommen worden bij de eerste POST vanzelf ingevuld.
+// v1.5 (3dec26): NIEUWE KOLOMVOLGORDE per soort (zelfde volgorde als /json vanaf sketch v1.18h):
+//                 A-C identiteit · D-J temperaturen · K-O vocht en lucht · P-S verwarming · T-V SWW
+//                 · W-Y licht en beweging · Z-AE verlichting · AF-AX elektriciteit · AY-BC gas en water
+//                 · BD-BM diagnose. Nieuwe namen: Temp1 -> "Kamer (°C)", Temp2 -> "DHT22 (°C)", Kamer -> "Huis".
+//                 herschikKolommen() VERPLAATST de bestaande kolommen (oude rijen blijven bewaard, geen
+//                 archief). doPost doet dat ook vanzelf bij de eerste POST als het nog niet gebeurd is,
+//                 zodat er nooit rijen in de verkeerde volgorde bijkomen.
 //                 Ontbrekende keys (oudere sketch, functie niet aanwezig) -> lege cel.
 //                 Kolommen worden uit één tabel (COLUMNS) opgebouwd: kop, key, notatie, breedte.
 //                 Eén Sheet voor alle huizen: keuzelijst in C1 (ALL + elke room-naam die ooit
@@ -61,9 +68,9 @@ const MAX_ROWS    = 50000;  // Maximum aantal datarijen (excl. headers), ALLE hu
                             // (2 huizen om de 5 min ≈ 87 dagen per huis)
 const HEADER_ROWS = 2;      // Rij 1 = keuzelijst (C1) + titel (D1), Rij 2 = kolomtitels
 const SHEET_NAME  = "Data"; // naam van het tabblad met de logrijen
-const FILTER_CELL = "C1";   // keuzelijst huisfilter (boven de kolom "Kamer")
+const FILTER_CELL = "C1";   // keuzelijst huisfilter (boven de kolom "Huis")
 const ROOM_COL    = 3;      // kolom C = Kamer (room-naam van de controller)
-const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.4a";
+const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.5";
 // ============================================================
 
 // null/undefined (ongeldige of ontbrekende meting) -> lege cel; anders de waarde (0 blijft 0)
@@ -91,87 +98,91 @@ function gasTime_(v) {
 function k_(key) { return function (d) { return blank(d[key]); }; }
 
 const COLUMNS = [
+  // v1.5: "old" = kop vóór v1.5 (voor herschikKolommen), enkel waar de naam veranderde.
   // ---- 1. Identiteit ----
   { h: "Tijdstempel",    w: 130, f: "yyyy-mm-dd hh:mm:ss", val: function (d, ts) { return ts; } },       // A
   { h: "Uptime (s)",     w: 60,  val: function (d) { return d.a || 0; } },                                // B  a
-  { h: "Kamer",          w: 80,  val: function (d) { return d.room || "?"; } },                           // C  room (huisfilter in C1)
+  { h: "Huis",           w: 80,  old: "Kamer", val: function (d) { return d.room || "?"; } },             // C  room (huisfilter in C1)
 
-  // ---- 2. Verwarming en binnenklimaat ----
-  { h: "Verwarming",     w: 70,  f: "0",   val: k_("J") },                                                // D  J verwarming aanwezig (0/1)
-  { h: "HEAT",           w: 45,  val: function (d) { return d.b || 0; } },                                // E  b ketelvraag
-  { h: "Set (°C)",       w: 55,  f: "0.0", val: function (d) { return d.y != null ? d.y : (d.c || 0); } },// F  y effectief setpoint
-  { h: "Temp1 (°C)",     w: 60,  f: "0.0", val: k_("d") },                                                // G  d kamertemp (effectief)
-  { h: "Temp2 (°C)",     w: 60,  f: "0.0", val: k_("e") },                                                // H  e DHT22 rauw
-  { h: "Vocht (%)",      w: 50,  f: "0.0", val: k_("f") },                                                // I  f
-  { h: "Dauwpt (°C)",    w: 60,  f: "0.0", val: k_("g") },                                                // J  g
-  { h: "Dew Alert",      w: 55,  val: function (d) { return d.h || 0; } },                                // K  h
-  { h: "Vocht-bron",     w: 60,  f: "0",   val: k_("I") },                                                // L  I 0 = DHT22, 1 = SCD41, 2 = laatste geldige
-  { h: "CO2 (ppm)",      w: 60,  f: "0",   val: k_("H") },                                                // M  H SCD41
+  // ---- 2. Temperaturen ----
+  { h: "Kamer (°C)",     w: 60,  f: "0.0", old: "Temp1 (°C)", val: k_("d") },                              // D  d kamer, regeling (DS of Proliphix)
+  { h: "DS kamer (°C)",  w: 60,  f: "0.0", val: k_("dsk") },                                              // E  dsk enkel met Proliphix
+  { h: "DHT22 (°C)",     w: 60,  f: "0.0", old: "Temp2 (°C)", val: k_("e") },                              // F  e DHT22 rauw
+  { h: "Kelder (°C)",    w: 60,  f: "0.0", val: k_("E") },                                                // G  E
+  { h: "Boiler (°C)",    w: 60,  f: "0.0", val: k_("k") },                                                // H  k
+  { h: "Ketelpomp (°C)", w: 65,  f: "0.0", val: k_("F") },                                                // I  F
+  { h: "Retour (°C)",    w: 60,  f: "0.0", val: k_("G") },                                                // J  G
 
-  // ---- 3. Andere temperaturen (DS18B20) ----
-  { h: "Kelder (°C)",    w: 60,  f: "0.0", val: k_("E") },                                                // N  E
-  { h: "Ketelpomp (°C)", w: 65,  f: "0.0", val: k_("F") },                                                // O  F
-  { h: "Retour (°C)",    w: 60,  f: "0.0", val: k_("G") },                                                // P  G
+  // ---- 3. Vocht en lucht ----
+  { h: "Vocht (%)",      w: 50,  f: "0.0", val: k_("f") },                                                // K  f
+  { h: "Dauwpt (°C)",    w: 60,  f: "0.0", val: k_("g") },                                                // L  g
+  { h: "Dew Alert",      w: 55,  val: function (d) { return d.h || 0; } },                                // M  h
+  { h: "Vocht-bron",     w: 60,  f: "0",   val: k_("I") },                                                // N  I 0 = DHT22, 1 = SCD41, 2 = laatste geldige
+  { h: "CO2 (ppm)",      w: 60,  f: "0",   val: k_("H") },                                                // O  H SCD41
 
-  // ---- 4. Sanitair warm water ----
-  { h: "SWW-boiler",     w: 70,  f: "0",   val: k_("K") },                                                // Q  K SWW-boiler aanwezig (0/1)
-  { h: "SWW pomp",       w: 55,  f: "0",   val: function (d) { return d.i ? 1 : 0; } },                  // R  i
-  { h: "SWW Set (°C)",   w: 65,  val: function (d) { return d.j || 0; } },                                // S  j
-  { h: "Boiler (°C)",    w: 60,  f: "0.0", val: k_("k") },                                                // T  k
+  // ---- 4. Verwarming ----
+  { h: "Verwarming",     w: 70,  f: "0",   val: k_("J") },                                                // P  J verwarming aanwezig (0/1)
+  { h: "HEAT",           w: 45,  val: function (d) { return d.b || 0; } },                                // Q  b ketelvraag
+  { h: "Set (°C)",       w: 55,  f: "0.0", val: function (d) { return d.y != null ? d.y : (d.c || 0); } },// R  y effectief setpoint
+  { h: "Branduren (min)", w: 70, val: k_("plx_bu") },                                                     // S  plx_bu (Proliphix)
 
-  // ---- 5. Elektriciteit en gas (HomeWizard P1-meter) ----
-  { h: "P1 status",          w: 55, f: "0",     val: k_("pa") }, // U  pa 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data
-  { h: "Vermogen (W)",       w: 70, f: "0",     val: k_("pb") }, // V  pb active_power_w (negatief = injectie)
-  { h: "L1 (W)",             w: 55, f: "0",     val: k_("pc") }, // W  pc
-  { h: "L2 (W)",             w: 55, f: "0",     val: k_("pd") }, // X  pd (leeg bij 1 fase)
-  { h: "L3 (W)",             w: 55, f: "0",     val: k_("pe") }, // Y  pe (leeg bij 1 fase)
-  { h: "Kwartier (W)",       w: 65, f: "0",     val: k_("pk") }, // Z  pk active_power_average_w (capaciteitstarief)
-  { h: "Maandpiek (W)",      w: 70, f: "0",     val: k_("pl") }, // AA pl montly_power_peak_w
-  { h: "Tarief",             w: 50, f: "0",     val: k_("pj") }, // AB pj 1 = dag, 2 = nacht (België, te bevestigen)
-  { h: "Afname dag (kWh)",   w: 80, f: "0.000", val: k_("pf") }, // AC pf
-  { h: "Afname nacht (kWh)", w: 80, f: "0.000", val: k_("pg") }, // AD pg
-  { h: "Injectie dag (kWh)", w: 80, f: "0.000", val: k_("ph") }, // AE ph
-  { h: "Injectie nacht (kWh)",w: 80, f: "0.000", val: k_("pi") }, // AF pi
-  { h: "U L1 (V)",           w: 55, f: "0.0",   val: k_("pm") }, // AG pm
-  { h: "U L2 (V)",           w: 55, f: "0.0",   val: k_("pn") }, // AH pn
-  { h: "U L3 (V)",           w: 55, f: "0.0",   val: k_("po") }, // AI po
-  { h: "I L1 (A)",           w: 55, f: "0.00",  val: k_("pp") }, // AJ pp
-  { h: "I L2 (A)",           w: 55, f: "0.00",  val: k_("pq") }, // AK pq
-  { h: "I L3 (A)",           w: 55, f: "0.00",  val: k_("pr") }, // AL pr
-  { h: "Stroomuitval",       w: 65, f: "0",     val: k_("pu") }, // AM pu long_power_fail_count
-  { h: "Gas (m³)",           w: 75, f: "0.000", val: k_("ps") }, // AN ps total_gas_m3
-  { h: "Gas tijd",           w: 125, val: function (d) { return gasTime_(d.pt); } }, // AO pt gas_timestamp
-  { h: "Dongle Wi-Fi (%)",   w: 65, f: "0",     val: k_("pv") }, // AP pv
+  // ---- 5. Sanitair warm water ----
+  { h: "SWW-boiler",     w: 70,  f: "0",   val: k_("K") },                                                // T  K SWW-boiler aanwezig (0/1)
+  { h: "SWW pomp",       w: 55,  f: "0",   val: function (d) { return d.i ? 1 : 0; } },                  // U  i
+  { h: "SWW Set (°C)",   w: 65,  val: function (d) { return d.j || 0; } },                                // V  j
 
-  // ---- 6. Water ----
-  { h: "Water status",       w: 60, f: "0",     val: k_("wa") }, // AQ wa 0 OK, 1 geen antwoord, 2 niet ingesteld
-  { h: "Water (m³)",         w: 75, f: "0.000", val: k_("wb") }, // AR wb meterstand
-  { h: "Debiet (l/min)",     w: 65, f: "0.0",   val: k_("wc") }, // AS wc
+  // ---- 6. Licht en beweging ----
+  { h: "Licht LDR",      w: 55,  val: function (d) { return d.l || 0; } },                                // W  l
+  { h: "Nacht",          w: 45,  val: function (d) { return d.m || 0; } },                                // X  m
+  { h: "MOV1",           w: 45,  val: function (d) { return d.t || 0; } },                                // Y  t
 
-  // ---- 7. Licht, pixels en beweging ----
-  { h: "Licht LDR",      w: 55,  val: function (d) { return d.l || 0; } },                                // AT l
-  { h: "Nacht",          w: 45,  val: function (d) { return d.m || 0; } },                                // AU m
-  { h: "Bed",            w: 40,  val: function (d) { return d.n || 0; } },                                // AV n
-  { h: "R",              w: 35,  val: function (d) { return d.o || 0; } },                                // AW o
-  { h: "G",              w: 35,  val: function (d) { return d.p || 0; } },                                // AX p
-  { h: "B",              w: 35,  val: function (d) { return d.q || 0; } },                                // AY q
-  { h: "Pixels aan",     w: 110, val: function (d) { return d.r || "P=00000000"; } },                     // AZ r (tekst, bewaart nullen)
-  { h: "Pixel mode",     w: 70,  val: function (d) { return d.s || 0; } },                                // BA s
-  { h: "MOV1",           w: 45,  val: function (d) { return d.t || 0; } },                                // BB t
+  // ---- 7. Verlichting ----
+  { h: "Bed",            w: 40,  val: function (d) { return d.n || 0; } },                                // Z  n
+  { h: "R",              w: 35,  val: function (d) { return d.o || 0; } },                                // AA o
+  { h: "G",              w: 35,  val: function (d) { return d.p || 0; } },                                // AB p
+  { h: "B",              w: 35,  val: function (d) { return d.q || 0; } },                                // AC q
+  { h: "Pixels aan",     w: 110, val: function (d) { return d.r || "P=00000000"; } },                     // AD r (tekst, bewaart nullen)
+  { h: "Pixel mode",     w: 70,  val: function (d) { return d.s || 0; } },                                // AE s
 
-  // ---- 8. Controller en diagnose ----
-  { h: "RSSI (dBm)",     w: 60,  val: function (d) { return d.u || 0; } },                                // BC u
-  { h: "Heap vrij (KB)", w: 70,  val: function (d) { return d.v || 0; } },                                // BD v
-  { h: "Heap blok (KB)", w: 70,  val: function (d) { return d.w || 0; } },                                // BE w
-  { h: "Reset",          w: 80,  val: function (d) { return d.z || ""; } },                               // BF z
-  { h: "Boots",          w: 50,  val: k_("A") },                                                          // BG A
-  { h: "POST fouten",    w: 60,  val: k_("D") },                                                          // BH D
-  { h: "DS count",       w: 55,  val: function (d) { return d.x || 0; } },                                // BI x
-  { h: "DHT reeks",      w: 55,  val: k_("B") },                                                          // BJ B
-  { h: "DHT fouten",     w: 55,  val: k_("C") },                                                          // BK C
-  // ---- 9. v1.4: Proliphix ----
-  { h: "Branduren (min)", w: 70, val: k_("plx_bu") },                                                     // BL plx_bu
-  { h: "DS kamer (°C)",  w: 60,  f: "0.0", val: k_("dsk") },                                              // BM dsk (v1.4a)
+  // ---- 8. Elektriciteit (HomeWizard P1-meter) ----
+  { h: "P1 status",          w: 55, f: "0",     val: k_("pa") }, // AF pa 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data
+  { h: "Vermogen (W)",       w: 70, f: "0",     val: k_("pb") }, // AG pb active_power_w (negatief = injectie)
+  { h: "L1 (W)",             w: 55, f: "0",     val: k_("pc") }, // AH pc
+  { h: "L2 (W)",             w: 55, f: "0",     val: k_("pd") }, // AI pd (leeg bij 1 fase)
+  { h: "L3 (W)",             w: 55, f: "0",     val: k_("pe") }, // AJ pe (leeg bij 1 fase)
+  { h: "Kwartier (W)",       w: 65, f: "0",     val: k_("pk") }, // AK pk active_power_average_w (capaciteitstarief)
+  { h: "Maandpiek (W)",      w: 70, f: "0",     val: k_("pl") }, // AL pl montly_power_peak_w
+  { h: "Tarief",             w: 50, f: "0",     val: k_("pj") }, // AM pj 1 = dag, 2 = nacht (België, te bevestigen)
+  { h: "Afname dag (kWh)",   w: 80, f: "0.000", val: k_("pf") }, // AN pf
+  { h: "Afname nacht (kWh)", w: 80, f: "0.000", val: k_("pg") }, // AO pg
+  { h: "Injectie dag (kWh)", w: 80, f: "0.000", val: k_("ph") }, // AP ph
+  { h: "Injectie nacht (kWh)",w: 80, f: "0.000", val: k_("pi") }, // AQ pi
+  { h: "U L1 (V)",           w: 55, f: "0.0",   val: k_("pm") }, // AR pm
+  { h: "U L2 (V)",           w: 55, f: "0.0",   val: k_("pn") }, // AS pn
+  { h: "U L3 (V)",           w: 55, f: "0.0",   val: k_("po") }, // AT po
+  { h: "I L1 (A)",           w: 55, f: "0.00",  val: k_("pp") }, // AU pp
+  { h: "I L2 (A)",           w: 55, f: "0.00",  val: k_("pq") }, // AV pq
+  { h: "I L3 (A)",           w: 55, f: "0.00",  val: k_("pr") }, // AW pr
+  { h: "Stroomuitval",       w: 65, f: "0",     val: k_("pu") }, // AX pu long_power_fail_count
+
+  // ---- 9. Gas en water ----
+  { h: "Gas (m³)",           w: 75, f: "0.000", val: k_("ps") }, // AY ps total_gas_m3
+  { h: "Gas tijd",           w: 125, val: function (d) { return gasTime_(d.pt); } }, // AZ pt gas_timestamp
+  { h: "Water status",       w: 60, f: "0",     val: k_("wa") }, // BA wa 0 OK, 1 geen antwoord, 2 niet ingesteld
+  { h: "Water (m³)",         w: 75, f: "0.000", val: k_("wb") }, // BB wb meterstand
+  { h: "Debiet (l/min)",     w: 65, f: "0.0",   val: k_("wc") }, // BC wc
+
+  // ---- 10. Controller en diagnose ----
+  { h: "Dongle Wi-Fi (%)",   w: 65, f: "0",     val: k_("pv") }, // BD pv
+  { h: "RSSI (dBm)",     w: 60,  val: function (d) { return d.u || 0; } },                                // BE u
+  { h: "Heap vrij (KB)", w: 70,  val: function (d) { return d.v || 0; } },                                // BF v
+  { h: "Heap blok (KB)", w: 70,  val: function (d) { return d.w || 0; } },                                // BG w
+  { h: "Reset",          w: 80,  val: function (d) { return d.z || ""; } },                               // BH z
+  { h: "Boots",          w: 50,  val: k_("A") },                                                          // BI A
+  { h: "POST fouten",    w: 60,  val: k_("D") },                                                          // BJ D
+  { h: "DS count",       w: 55,  val: function (d) { return d.x || 0; } },                                // BK x
+  { h: "DHT reeks",      w: 55,  val: k_("B") },                                                          // BL B
+  { h: "DHT fouten",     w: 55,  val: k_("C") },                                                          // BM C
 ];
 const NUM_COLS = COLUMNS.length;  // 65 = A..BM
 
@@ -192,6 +203,9 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     const sheet = getLogSheet_();
     const timestamp = Utilities.formatDate(new Date(), "Europe/Brussels", "yyyy-MM-dd HH:mm:ss");
+
+    // v1.5: staat het blad nog in de oude kolomvolgorde, dan eerst herschikken (nooit gemengde rijen)
+    try { if (needsReorder_(sheet)) herschikKolommen(); } catch (err) { Logger.log("Herschikken fout: " + err); }
 
     const row = COLUMNS.map(function (c) { return c.val(data, timestamp); });
     sheet.appendRow(row);
@@ -599,6 +613,65 @@ function archiveerEnNieuweKoppen() {
 // SETUP — voer eenmalig uit via Uitvoeren → setupHeaders (ook na elke update met nieuwe kolommen)
 // Bestaande data blijft staan: enkel rij 1 (titel) en rij 2 (koppen) worden vervangen.
 // ============================================================
+// ============================================================
+// v1.5: KOLOMMEN HERSCHIKKEN — verplaatst de bestaande kolommen naar de nieuwe volgorde
+// (gegevens blijven bewaard) en past de koppen, breedtes en notaties aan. Eenmalig;
+// een tweede keer doet niets. doPost roept dit ook vanzelf aan als het nodig is.
+// ============================================================
+function needsReorder_(sheet) {
+  if (sheet.getLastRow() < 2 || sheet.getRange(2, 1).getValue() !== COLUMNS[0].h) return false;   // geen koprij
+  const kop = sheet.getRange(2, 1, 1, Math.min(sheet.getLastColumn(), NUM_COLS)).getValues()[0];
+  for (let i = 0; i < NUM_COLS; i++) if (String(kop[i] || "") !== COLUMNS[i].h) return true;
+  return false;
+}
+function herschikKolommen() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error("Blad bezet, probeer opnieuw");
+  try {
+    const sheet = getLogSheet_();
+    if (!needsReorder_(sheet)) { Logger.log("Kolommen staan al in de juiste volgorde."); return; }
+    const filter = sheet.getFilter();
+    if (filter) filter.remove();
+    if (sheet.getMaxColumns() < NUM_COLS) sheet.insertColumnsAfter(sheet.getMaxColumns(), NUM_COLS - sheet.getMaxColumns());
+    const lastCol = Math.max(sheet.getLastColumn(), NUM_COLS);
+    let kop = sheet.getRange(2, 1, 1, lastCol).getValues()[0].map(function (v) { return String(v || ""); });
+    const ontbreekt = [];
+    for (let i = 0; i < NUM_COLS; i++) {
+      const c = COLUMNS[i];
+      let pos = kop.indexOf(c.h);
+      if (pos < 0 && c.old) pos = kop.indexOf(c.old);
+      if (pos < 0) {                                           // kolom bestaat nog niet: lege kolom invoegen op zijn plaats
+        ontbreekt.push(c.h);
+        sheet.insertColumnBefore(i + 1);
+        kop.splice(i, 0, c.h);
+        continue;
+      }
+      if (pos !== i) {
+        sheet.moveColumns(sheet.getRange(1, pos + 1, sheet.getMaxRows(), 1), i + 1);
+        const v = kop.splice(pos, 1)[0];
+        kop.splice(i, 0, v);
+      }
+    }
+    // koppen (nieuwe namen), breedtes en notaties
+    const koprij = sheet.getRange(2, 1, 1, NUM_COLS);
+    koprij.setValues([COLUMNS.map(function (c) { return c.h; })]);
+    koprij.setFontSize(10).setFontColor("#ffffff").setBackground("#000000")
+          .setHorizontalAlignment("center").setVerticalAlignment("middle").setWrap(true);
+    COLUMNS.forEach(function (c, i) { sheet.setColumnWidth(i + 1, c.w || 60); });
+    const lastRow = Math.max(sheet.getLastRow(), HEADER_ROWS + 1);
+    COLUMNS.forEach(function (c, i) {
+      if (c.f) sheet.getRange(HEADER_ROWS + 1, i + 1, lastRow - HEADER_ROWS, 1).setNumberFormat(c.f);
+    });
+    sheet.getRange("D1").setValue(TITLE + "  |  " + SpreadsheetApp.getActiveSpreadsheet().getUrl());
+    const keuze = String(sheet.getRange(FILTER_CELL).getValue() || "ALL");
+    applyRoomFilter_(sheet, keuze);
+    Logger.log("Kolommen herschikt naar v1.5 (" + NUM_COLS + " kolommen)." +
+      (ontbreekt.length ? " Niet gevonden (lege kolom ingevoegd): " + ontbreekt.join(", ") : ""));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function setupHeaders() {
   const sheet = getLogSheet_();
   const ss    = SpreadsheetApp.getActiveSpreadsheet();
