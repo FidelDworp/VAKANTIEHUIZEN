@@ -4,6 +4,13 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.19 (3dec26) — branduren-teller
+- **Versienummers tellen vanaf nu gewoon door** (geen letterversies meer); kop van de sketch opgekuist.
+- **Branduren-teller:** tijd dat relais 1 (verwarming, niet bij Proliphix) **of** relais 2 (SWW) aan staat, één keer geteld als beide aan zijn. Bewaard in NVS (`bu_sec`) om het kwartier en vóór elke geplande herstart (OTA, Opslaan, /reboot, terugzetten); bij een crash max. 15 min verlies.
+- `/advanced`, blok Verwarming: rij **Branduren ketel** met knop **op 0** (`/burn_reset?t=`, admin); de browser stuurt de datum mee (`bu_rst`), want de controller heeft geen klok.
+- `/json`: **`bu`** (minuten) in de groep verwarming: met Proliphix diens teller, anders de eigen teller. Sheet-kolom S "Branduren" (Apps Script v1.6).
+- `CFG_LABELS`: `bu_sec`, `bu_rst` (worden niet teruggezet).
+
 ### v1.18h (3dec26) — `/json` in Sheet-volgorde
 - `/json` opgebouwd per groep, in dezelfde volgorde als de Sheet (Apps Script v1.5): identiteit · temperaturen · vocht · verwarming (+ Proliphix) · SWW · licht/beweging · verlichting · elektriciteit · gas/water · diagnose. **Zelfde sleutels en waarden**, enkel de volgorde (leesbaarder).
 
@@ -113,6 +120,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.6 (3/12) | **Opkuis:** menu **Vakantiehuizen** in de Sheet met 4 functies (Installeren / herstellen · Testmails sturen · Alarmen wissen · Huislijst herbouwen); al de rest intern (`_`). Oude functies weg (archief v1.3, losse tests, setupHeaders, stopNoDataFor). Trigger heet nu `uurlijkseControle` (Installeren vervangt de oude). Kolom S Branduren = key `bu` (oudere rijen `plx_bu`) |
 | v1.5 (3/12) | **Nieuwe kolomvolgorde per soort** (A–C identiteit · D–J temperaturen · K–O vocht · P–S verwarming · T–V SWW · W–Y licht/beweging · Z–AE verlichting · AF–AX elektriciteit · AY–BC gas/water · BD–BM diagnose). Namen: Temp1 → Kamer (°C), Temp2 → DHT22 (°C), Kamer → Huis. `herschikKolommen()` verplaatst de bestaande kolommen (data blijft); doPost doet het vanzelf bij de eerste POST |
 | v1.4a (3/12) | Kolom 65 (BM) **DS kamer (°C)** = `dsk` (enkel Ysermonde/Proliphix). Ontbrekende koppen achteraan worden bij de eerste POST vanzelf ingevuld |
 | v1.4 (29/11) | Kolom 64 (BL) **Branduren (min)** = `plx_bu` (kop vanzelf bij de eerste POST). **Proliphix-mails** per huis met herstelmelding: geen antwoord > 1 u, laag-temperatuuralarm, Off, herstart, klok > 10 min fout, hold > 3 dagen (dan elke dag). `testPlxAlarm()` |

@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.18h — 3 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.19 — 3 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -12,21 +12,12 @@
 //              "USB" (IO12/IO13) wordt niet meer gebruikt. Bediening en updates via OTA (/update).
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
-// Huidige versie v1.18h: /json in dezelfde groepsvolgorde als de Sheet (Apps Script v1.5): identiteit,
-//   temperaturen, vocht, verwarming, SWW, licht/beweging, verlichting, elektriciteit, gas/water, diagnose.
-//   Zelfde sleutels en waarden; enkel de volgorde verandert.
-// v1.18g: met Proliphix stuurt /json ook de eigen DS-kamersensor mee (dsk) -> Sheet-kolom
-//   "DS kamer" (Apps Script v1.4a). Zonder Proliphix (Sjalay) niet: daar is die waarde al Temp1 (d).
-// v1.18f: /json met Proliphix-branduren (plx_bu), klok (plx_ck) en alarmcode (plx_al) voor
-//   de Sheet-kolom "Branduren" en de waarschuwingsmails van Apps Script v1.4.
-// v1.18e: Proliphix-verhuurperiodes (special days: datum + dagen + dagtype, 20 vakjes) bekijken,
-//   toevoegen en verwijderen in /advanced; branduren-teller op 0 zetten.
-// v1.18d: Proliphix bedienen vanuit /advanced: Hold (vast setpoint, schema uit), alarmen wissen,
-//   klok gelijkzetten met de tijd van de browser.
-// v1.18c: /advanced blok "Proliphix-details" (naam, klok, uptime, alarmen, sensoren, branduren,
-//   weekschema; om het uur + knop Vernieuwen). OTA weigert VOLLEDIG/merged/bootloader/partitions en niet-firmware.
-// v1.18b: /advanced geordend: blok Verwarming (bediening), blok Metingen (alle sensoren
-//   in één tabel: temp, vocht, status), diagnose (DHT22-fouten, power cycle, DS-aantal, Proliphix) onderaan.
+// Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
+// Huidige versie v1.19: branduren-teller: tijd dat relais 1 OF relais 2 aan staat (ketel werkt), bewaard
+//   in NVS (om het kwartier en vóór elke geplande herstart); /advanced "op 0" met datum van de browser;
+//   /json "bu" (minuten; met Proliphix = zijn eigen teller) -> Sheet-kolom Branduren (Apps Script v1.6).
+// v1.18-v1.18h: Proliphix-koppeling (Ysermonde), /advanced geordend, OTA-beveiliging, verhuurperiodes,
+//   waarschuwingsmails, /json in Sheet-volgorde.
 // v1.18: verwarming via de web-API van een Proliphix-thermostaat (Ysermonde) i.p.v. relais 1
 //   (standaard; zonder Proliphix-IP blijft het relais regelen, zoals in de Sjalay). Zie docs/PROLIPHIX.md.
 // v1.17: config terugzetten (/settings -> "Terugzetten": bestand kiezen, voorbeeld, bevestigen).
@@ -89,6 +80,8 @@ const CfgLabel CFG_LABELS[] = {
   {"plx_ip",        "Proliphix IP[:poort] (leeg = relais 1)", 's', 's'},
   {"plx_user",      "Proliphix gebruiker", 's', 's'},
   {"plx_pass",      "Proliphix wachtwoord", 'x', '-'},
+  {"bu_sec",        "Branduren-teller (s, niet teruggezet)", 's', '-'},   // v1.19
+  {"bu_rst",        "Branduren: laatste reset (s sinds 1970, niet teruggezet)", 's', '-'},
   {"sheets_min",    "Sheets-interval (min)", 's', 'i'},
   {"au_user",       "Login gebruikersnaam", 's', 's'},
   {"au_pass",       "Login wachtwoord", 'x', '-'},
@@ -140,7 +133,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.18h"
+#define VH_VERSION "1.19"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -374,6 +367,42 @@ int8_t  plx_dayclass[7] = { 0 };               // zo..za -> 1 In, 2 Out, 3 Away
 int16_t plx_pstart[3][4], plx_pheat[3][4];     // [dagtype][periode]: start (min na middernacht), verwarming (tiende °F); -1 = onbekend
 inline bool plxActive() { return feat_heat && heat_via == 0 && plx_ip[0] != 0; }
 inline bool plxFresh()  { return plx_last_ok != 0 && millis() - plx_last_ok < PLX_STALE_MS; }
+
+// v1.19: branduren-teller: seconden dat relais 1 (verwarming, niet bij Proliphix) OF relais 2 (SWW) aan staat.
+// Bewaard in NVS (bu_sec) om het kwartier als hij veranderde, en vóór elke geplande herstart.
+uint32_t burn_sec = 0, burn_saved = 0;
+long burn_reset_t = 0;                   // lokale tijd (s sinds 1970) van de laatste reset; 0 = onbekend
+unsigned long burn_last_ms = 0, burn_save_ms = 0;
+volatile long burn_reset_req = -1;       // reset gevraagd door /burn_reset (waarde = tijd van de browser)
+#define BURN_SAVE_MS (15UL * 60000UL)
+void burnSave() {
+  if (burn_sec == burn_saved) return;
+  Preferences pb;                        // eigen handle: botst niet met een open "preferences"
+  if (!pb.begin("sjalay-cfg", false)) return;
+  pb.putUInt("bu_sec", burn_sec);
+  pb.end();
+  burn_saved = burn_sec;
+}
+void burnTick() {
+  unsigned long now = millis();
+  if (burn_last_ms == 0) { burn_last_ms = now; burn_save_ms = now; }
+  if (burn_reset_req >= 0) {
+    long t = burn_reset_req; burn_reset_req = -1;
+    burn_sec = 0; burn_reset_t = t;
+    Preferences pb;
+    if (pb.begin("sjalay-cfg", false)) { pb.putUInt("bu_sec", 0); pb.putLong("bu_rst", burn_reset_t); pb.end(); }
+    burn_saved = 0;
+    Serial.println("[BURN] teller op 0");
+  }
+  unsigned long dt = now - burn_last_ms;
+  if (dt >= 1000UL) {
+    bool r1 = feat_heat && !plxActive() && heating_on;
+    bool r2 = feat_sww && sww_on;
+    if (r1 || r2) burn_sec += dt / 1000UL;
+    burn_last_ms = now - (dt % 1000UL);
+  }
+  if (now - burn_save_ms >= BURN_SAVE_MS) { burn_save_ms = now; burnSave(); }
+}
 int sheets_last_code = 0;         // laatste HTTP-resultaatcode (0 = nog niet geprobeerd)
 unsigned long sheets_last_post = 0;  // millis() van laatste poging
 int sheets_interval_min = 5;      // instelbaar in Settings (1-60 min), default 5 — PIR-telvenster volgt deze waarde
@@ -1889,6 +1918,11 @@ String getJSON() {
   // 4. verwarming (+ Proliphix)
   snprintf(b, sizeof(b), ",\"J\":%d,\"b\":%d,\"c\":%d,\"y\":%.1f",
     feat_heat ? 1 : 0, heating_on ? 1 : 0, heating_setpoint, effective_setpoint); out += b;
+  // v1.19: branduren (min): met Proliphix zijn teller, anders de eigen teller (relais 1 of 2)
+  out += ",\"bu\":";
+  if (plxActive()) { if (plx_det_at && plx_usage >= 0) out += plx_usage; else out += "null"; }
+  else if (feat_heat || feat_sww) out += (unsigned long)(burn_sec / 60UL);
+  else out += "null";
   out += plxJsonPart();
   // 5. sanitair warm water
   snprintf(b, sizeof(b), ",\"K\":%d,\"i\":%d,\"j\":%d", feat_sww ? 1 : 0, sww_on ? 1 : 0, boiler_setpoint); out += b;
@@ -1960,6 +1994,8 @@ void loadConfigFromNVS() {
   { String t = preferences.getString("au_pass", ""); strlcpy(auth_pass, t.c_str(), sizeof(auth_pass)); }
   auth_ext_open = preferences.getBool("au_ext", false);
   heat_via = constrain(preferences.getInt("heat_via", 0), 0, 1);   // v1.18
+  burn_sec = preferences.getUInt("bu_sec", 0); burn_saved = burn_sec;   // v1.19
+  burn_reset_t = preferences.getLong("bu_rst", 0);
   { String t = preferences.getString("plx_ip", ""); strlcpy(plx_ip, t.c_str(), sizeof(plx_ip)); }
   { String t = preferences.getString("plx_user", "admin"); strlcpy(plx_user, t.c_str(), sizeof(plx_user)); }
   { String t = preferences.getString("plx_pass", ""); strlcpy(plx_pass, t.c_str(), sizeof(plx_pass)); }
@@ -2385,6 +2421,16 @@ void handleStatus(AsyncWebServerRequest *request) {
   p->printf("<tr%s><td class=\"label\">Ketelvraag</td><td class=\"value\" id=\"v-hon\" colspan=\"2\">"
     "<span class=\"dot\" style=\"background:%s\"></span> %s</td></tr>",
     HH, heating_on ? "#e05c00" : "#bbb", heating_on ? "AAN" : "UIT");
+  if (!plxActive()) {   // v1.19: branduren-teller (met Proliphix: zie Proliphix-details)
+    char since[24] = "onbekend";
+    if (burn_reset_t > 0) { time_t tt = (time_t)burn_reset_t; struct tm tmv; gmtime_r(&tt, &tmv);
+      snprintf(since, sizeof(since), "%02d/%02d/%04d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900); }
+    p->printf("<tr><td class=\"label\">Branduren ketel<br><span style=\"font-size:11px;color:#888;\">relais 1 of 2 aan</span></td>"
+      "<td class=\"value\">%lu u %02lu min (sinds %s)</td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"if(confirm('Branduren-teller op 0 zetten?')){var d=new Date();"
+      "fetch('/burn_reset?t='+(Math.floor(d.getTime()/1000)-d.getTimezoneOffset()*60));setTimeout(function(){location.reload();},2000);}return false;\">op 0</a></td></tr>",
+      (unsigned long)(burn_sec / 3600UL), (unsigned long)((burn_sec / 60UL) % 60UL), since);
+  }
   p->printf("<tr%s><td class=\"label\">Duty-cyclus (laatste 4u)</td><td class=\"value\" id=\"v-duty\" colspan=\"2\">%.0f %%</td></tr>", HH, getDutyPercent());
   p->printf("<tr%s><td class=\"label\">Hysterese<br><span style=\"font-size:11px;color:#888;\">instelbaar in Settings</span></td><td class=\"value\" id=\"v-hcv\" colspan=\"2\">&plusmn;%.1f &deg;C</td></tr>", HR, hyst_cv);   // v1.18b: enkel bij relais
   p->print("</table></div>");
@@ -3065,6 +3111,7 @@ void handleSaveSettings(AsyncWebServerRequest *request) {
     "<html><body style='font-family:Arial;text-align:center;padding-top:40px;'>"
     "<h3>Opgeslagen. Herstart...</h3></body></html>");
   delay(300);
+  burnSave();   // v1.19
   ESP.restart();
 }
 
@@ -3137,6 +3184,13 @@ void handlePlxHold(AsyncWebServerRequest *request) {
 // v1.18d: alarmen van de Proliphix wissen (komen meteen terug als de oorzaak er nog is)
 void handlePlxAlarmClear(AsyncWebServerRequest *request) {
   if (plxActive()) { plx_pend_clear = true; plx_pend_tries = 0; plx_next_at = 0; }
+  request->send(200, "text/plain", "OK");
+}
+
+// v1.19: branduren-teller op 0 (?t = lokale tijd van de browser, s sinds 1970)
+void handleBurnReset(AsyncWebServerRequest *request) {
+  long t = request->hasParam("t") ? request->getParam("t")->value().toInt() : 0;
+  burn_reset_req = (t > 1700000000L) ? t : 0;
   request->send(200, "text/plain", "OK");
 }
 
@@ -3585,6 +3639,7 @@ void setup() {
   server.on("/plx_hold", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxHold(r); });          // v1.18d
   server.on("/plx_alarm_clear", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxAlarmClear(r); });   // v1.18d
   server.on("/plx_clock", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxClock(r); });        // v1.18d
+  server.on("/burn_reset", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleBurnReset(r); });   // v1.19
   server.on("/plx_sd_add", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxSdAdd(r); });       // v1.18e
   server.on("/plx_sd_del", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxSdDel(r); });       // v1.18e
   server.on("/plx_usage0", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxUsage0(r); });      // v1.18e
@@ -3625,6 +3680,7 @@ void setup() {
     if (!authAllowed(request, ACC_ADMIN)) return;   // v1.15
     request->send(200, "text/plain", "Herstart...");
     delay(300);
+    burnSave();   // v1.19
     ESP.restart();
   });
   server.on("/update", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleOtaPage(r); });
@@ -3707,6 +3763,7 @@ void setup() {
 void loop() {
   if (ota_restart_at && (long)(millis() - ota_restart_at) >= 0) {   // v1.10: herstart na geslaagde OTA
     Serial.println("[OTA] herstart");
+    burnSave();   // v1.19
     delay(100);
     ESP.restart();
   }
@@ -3718,6 +3775,7 @@ void loop() {
     if (WiFi.softAPgetStationNum() > 0) ap_idle_since = millis();
     else if (wifi_ssid[0] && millis() - ap_idle_since > AP_RETRY_MS) {
       Serial.println("[WiFi] 5 min setup-AP zonder bezoeker -> herstart, Wi-Fi opnieuw proberen");
+      burnSave();   // v1.19
       delay(100);
       ESP.restart();
     }
@@ -3785,6 +3843,7 @@ void loop() {
   }
 
   pollP1();   // v1.14: HomeWizard P1, elke 10 s (doet niets zonder IP)
+  burnTick();       // v1.19: branduren-teller
   pollProliphix();   // v1.18: Proliphix, elke 60 s + opdrachten van de webpagina (doet niets zonder IP)
 
   // Google Sheets: elke 5 min (HTTPS POST blokkeert kort, ~0.5-2s — aanvaardbaar op deze cadans)

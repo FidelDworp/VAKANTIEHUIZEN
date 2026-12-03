@@ -1,6 +1,6 @@
 # Overdracht — Vakantiehuizen-controller
 
-*Om een nieuw gesprek met Claude te starten. Stand 27/11/2026 — Filip Delannoy (FiDel), Zarlardinge (BE).*
+*Om een nieuw gesprek met Claude te starten. Stand 3/12/2026 — Filip Delannoy (FiDel), Zarlardinge (BE).*
 
 Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sketch voor de vakantiehuizen **Sjalay** (Recht) en **Ysermonde** (Nieuwpoort). Overzicht en instellingen per huis: [README](../README.md).
 
@@ -8,6 +8,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 - Nederlands. **Nooit een sketch of script schrijven zonder GO van Filip**: eerst een voorstel, dan vragen.
 - Eén stap per versie, daarna een testperiode (±24–48 u in de Sheet nakijken).
+- **Versienummers tellen gewoon door** (v1.19, v1.20, …; script v1.6, v1.7, …): **geen letterversies** meer (afspraak 3/12). Elke wijziging = het volgende nummer.
 - Bij elke sketchwijziging: kopregel en `VH_VERSION`, [VERSIEGESCHIEDENIS](VERSIEGESCHIEDENIS.md), betrokken docs. Claude compileert en zet de `.bin` in `bin/` (huidige + één terugvalversie) en ook `…_VOLLEDIG.bin` van de huidige versie (merged image tot het einde van de firmware, voor een nieuw bord via de browser). Filip compileert ook lokaal als controle.
 - Alles via OTA (`/update`). `/json`-sleutels en bedieningsadressen niet wijzigen zonder akkoord.
 - **Nieuwe NVS-sleutel:** meteen een regel in `CFG_LABELS` (label + type voor export en terugzetten, op de plaats van `/settings`).
@@ -19,11 +20,11 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 | | Sjalay | Ysermonde |
 |---|---|---|
-| Firmware | **v1.14d** (OTA 27/11 ±20:35) | **v1.14d** (bord thuis, sinds 26/11) |
+| Firmware | **v1.18h** (3/12; v1.19 klaar) | **v1.18h** (bord thuis; v1.19 klaar) |
 | Stabiliteit | v1.14: 44 u zonder herstart; v1.14d: eerste rijen OK | 24 u zonder herstart (26→27/11) |
-| Bijzonder | DHT22 dood sinds 26/10 (power cycle nodig, Shelly Plug bij volgend bezoek) | geen RoomSense aangesloten (sensoren leeg, relais geblokkeerd); P1-dongle besteld |
+| Bijzonder | DHT22 dood sinds 26/10 (power cycle nodig, Shelly Plug bij volgend bezoek) | **verwarming via Proliphix** (v1.18, [PROLIPHIX](PROLIPHIX.md)); RoomSense aangesloten (DS, DHT, LDR, PIR); netwerk al op 192.168.20.x (30/11) |
 
-**Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script v1.5 (vanaf 3/12: plakken, nieuwe versie implementeren, `herschikKolommen()`), beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (v1.5: kolom C = huis, D = kamertemp, BH = reset-reden, BI = boots, BJ = POST-fouten).
+**Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script v1.6 (vanaf 3/12: plakken, nieuwe versie implementeren, menu Vakantiehuizen → Installeren / herstellen), beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (v1.5: kolom C = huis, D = kamertemp, BH = reset-reden, BI = boots, BJ = POST-fouten).
 
 **Gesprek afgesloten 28/11:** Sjalay op v1.17 (terugzetten getest), Ysermonde-bord op v1.16 (v1.17 mag erop), configbestanden in `bin/`, `docs/CONTROLLER_VERVANGEN.md` (browserflash nog niet getest met een reservebord). Dezelfde functies (config bewaren/terugzetten, netwerklessen, vervangprocedure) zitten in de ROOM-sketch v3.12/v3.13 (repo ESP32C6_ROOMS).
 
@@ -42,8 +43,9 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.18f** | **Branduren** naar de Sheet + **waarschuwingsmails** (Apps Script v1.4) | 29/11 geschreven; script plakken; test |
 | **v1.18g** | **DS-kamersensor** naar de Sheet (`dsk`, kolom BM, enkel met Proliphix) + Apps Script v1.4a | 3/12 geschreven; test |
 | **v1.18h** | `/json` in dezelfde groepsvolgorde als de Sheet + Apps Script v1.5 (kolommen per soort, `herschikKolommen()`) | 3/12 geschreven; test |
-| v1.19 | SCD41: CO2 tonen en loggen (key `H`) | na v1.18 |
-| v1.20 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.19 |
+| **v1.19** | **Branduren-teller** (relais 1 of 2) met knop op 0; `/json` `bu` + Apps Script v1.6 (opkuis, menu) | 3/12 geschreven; test |
+| v1.20 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.21 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.20 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)
