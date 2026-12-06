@@ -44,8 +44,9 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.18g** | **DS-kamersensor** naar de Sheet (`dsk`, kolom BM, enkel met Proliphix) + Apps Script v1.4a | 3/12 geschreven; test |
 | **v1.18h** | `/json` in dezelfde groepsvolgorde als de Sheet + Apps Script v1.5 (kolommen per soort, `herschikKolommen()`) | 3/12 geschreven; test |
 | **v1.19** | **Branduren-teller** (relais 1 of 2) met knop op 0; `/json` `bu` + Apps Script v1.6 (opkuis, menu) | 3/12 geschreven; test |
-| v1.20 | SCD41: CO2 tonen en loggen (key `H`) | later |
-| v1.21 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.20 |
+| **v1.20** | **Proliphix-uptime juist lezen** (`u:mm:ss`): einde van de valse mails "Proliphix is herstart" | 6/12 geschreven; test |
+| v1.21 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.22 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.21 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)

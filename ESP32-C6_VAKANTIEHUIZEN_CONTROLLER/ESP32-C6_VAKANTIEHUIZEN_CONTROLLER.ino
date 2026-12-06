@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.19 — 3 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.20 — 6 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,9 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.19: branduren-teller: tijd dat relais 1 OF relais 2 aan staat (ketel werkt), bewaard
+// Huidige versie v1.20: Proliphix-uptime (OID 2.1.1) juist gelezen: deze firmware geeft "u:mm:ss" (bv. 3:56:07),
+//   niet seconden zoals de API zegt. Vroeger las de sketch daar 3 s uit -> vals alarm "Proliphix is herstart".
+// v1.19: branduren-teller: tijd dat relais 1 OF relais 2 aan staat (ketel werkt), bewaard
 //   in NVS (om het kwartier en vóór elke geplande herstart); /advanced "op 0" met datum van de browser;
 //   /json "bu" (minuten; met Proliphix = zijn eigen teller) -> Sheet-kolom Branduren (Apps Script v1.6).
 // v1.18-v1.18h: Proliphix-koppeling (Ysermonde), /advanced geordend, OTA-beveiliging, verhuurperiodes,
@@ -133,7 +135,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.19"
+#define VH_VERSION "1.20"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1572,6 +1574,27 @@ static void plxStr(const String &b, const char *oid, char *out, size_t n) {
   strlcpy(out, v.c_str(), n);
 }
 
+// v1.20: uptime in seconden uit OID 2.1.1. Deze firmware geeft "u:mm:ss" (bv. "3:56:07"), mogelijk met dagen
+// ervoor ("2 days, 3:56:07"); een gewoon getal = seconden (zoals de API belooft). -1 = onbekend.
+static long plxUptime(const String &b) {
+  char raw[48];
+  plxStr(b, "OID2.1.1", raw, sizeof(raw));
+  if (!raw[0]) return -1;
+  long g[6]; int n = 0; bool colon = false;
+  for (const char *c = raw; *c && n < 6; ) {
+    if (*c == '%' && c[1] && c[2]) { c += 3; continue; }          // URL-codering (bv. %2C) overslaan
+    if (*c == ':') colon = true;
+    if (*c >= '0' && *c <= '9') { char *e; g[n++] = strtol(c, &e, 10); c = e; continue; }
+    c++;
+  }
+  if (n == 0) return -1;
+  if (!colon) return (n == 1) ? g[0] : -1;                         // enkel seconden
+  if (n == 2) return g[0] * 3600L + g[1] * 60L;                   // u:mm
+  long sec = g[n - 3] * 3600L + g[n - 2] * 60L + g[n - 1];        // u:mm:ss
+  if (n >= 4) sec += g[n - 4] * 86400L;                           // dagen ervoor
+  return sec;
+}
+
 void pollProliphix() {
   if (!plxActive()) { plx_res = 2; return; }
   if (ap_mode_active || WiFi.status() != WL_CONNECTED) return;
@@ -1689,7 +1712,7 @@ void pollProliphix() {
     int v; char k[20];
     plxStr(resp, "OID1.2", plx_name, sizeof(plx_name));
     plxStr(resp, "OID2.7.1", plx_model, sizeof(plx_model));
-    plx_uptime = plxVal(resp, "OID2.1.1", v) ? v : -1;
+    plx_uptime = plxUptime(resp);   // v1.20: "u:mm:ss"
     plx_clock  = plxVal(resp, "OID2.5.1", v) ? v : -1;
     plx_fan    = plxVal(resp, "OID4.1.4", v) ? v : -1;
     plx_class  = plxVal(resp, "OID4.1.11", v) ? v : -1;

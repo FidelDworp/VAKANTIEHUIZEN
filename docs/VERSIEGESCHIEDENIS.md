@@ -4,6 +4,9 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.20 (6dec26) — Proliphix-uptime juist gelezen
+- OID 2.1.1 (`systemUptime`) geeft op deze NT10e-firmware **`u:mm:ss`** (bv. `3:56:07`), **niet seconden** zoals de API zegt. De sketch las daar het eerste getal (3) uit = "3 s aan" → het herstartalarm stond voortdurend aan en Apps Script mailde "Proliphix is herstart" telkens het even uitging (na een mislukte detaillezing, ±om de 7–8 u). Nieuw: `plxUptime()` leest `u:mm:ss`, `u:mm`, een vorm met dagen ervoor, of gewone seconden.
+
 ### v1.19 (3dec26) — branduren-teller
 - **Versienummers tellen vanaf nu gewoon door** (geen letterversies meer); kop van de sketch opgekuist.
 - **Branduren-teller:** tijd dat relais 1 (verwarming, niet bij Proliphix) **of** relais 2 (SWW) aan staat, één keer geteld als beide aan zijn. Bewaard in NVS (`bu_sec`) om het kwartier en vóór elke geplande herstart (OTA, Opslaan, /reboot, terugzetten); bij een crash max. 15 min verlies.

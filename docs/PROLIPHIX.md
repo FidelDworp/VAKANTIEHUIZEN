@@ -31,6 +31,7 @@ De controller is de **afstandsbediening en het logboek**, zoals de Shelly's in d
 | 4.1.2 | thermHvacState | lezen | 2 = uit, **3 = verwarmt**, 1/8/9 = tussentoestand |
 | 4.1.9 | thermSetbackStatus | lezen/schrijven | 1 = **Normaal** (schema), 2 = **Hold** (schema uit), 3 = **Override** (tot het volgende schemablok) |
 | 4.1.1 | thermHvacMode | lezen | 1 = Off, 2 = Heat, … (**wordt nooit geschreven**, zie §4) |
+| 2.1.1 | systemUptime | lezen | uptime: op deze firmware **`u:mm:ss`** (bv. `3:56:07`), **niet** seconden zoals de API zegt (test 6/12; vanaf v1.20 juist gelezen) |
 | 4.1.12 | thermActivePeriod | lezen | 1–4 = schemablok ochtend/dag/avond/nacht, 5 = Hold, 6 = Override |
 
 ## 3. Hoe overrulen werkt (zoals FiDel wil)
