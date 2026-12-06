@@ -48,7 +48,7 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 - **Verwarming (relais 1):** automatisch met `effectief setpoint = max(setpoint, dauwpunt + marge)` (dauwpuntbeveiliging uit: `= setpoint`) en hysterese (standaard 1,0 °C). Geforceerd **uit** bij kamer ≥ 30 °C en zolang de kamertemperatuur niet betrouwbaar is (ook bij de opstart, tot de eerste geldige meting; ook in handmatige modus). Het getal tussen haakjes op de landingspagina is het effectieve setpoint.
 - **SWW (relais 2):** setpoint 10–60 °C, hysterese standaard 5,0 °C. Geforceerd uit bij boiler ≥ 60 °C of een defecte boilersensor.
 - **Kamertemperatuur:** primaire DS18B20 → terugval DHT22 (enkel als de laatste geldige meting jonger is dan 5 min) → beide weg = relais 1 uit. Geldige meetbereiken vanaf −10 °C (vorst blijft meetbaar). Een sensor geldt als ontbrekend na 3 mislukte lezingen.
-- **Verlichting:** pixel 0 = AUTO (aan bij beweging + donker), MANUEEL of bed-modus (altijd uit); pixels 1+ manueel. Elke pixel schakelt 0–3 Shelly's mee (`http://<ip>/relay/0?turn=on|off`). LDR: 0 = donker, 100 = fel.
+- **Verlichting:** pixel 0 = AUTO (aan bij beweging + donker), MANUEEL of bed-modus (altijd uit); pixels 1+ manueel. Elke pixel schakelt 0–3 Shelly's mee (`http://<ip>/relay/0?turn=on|off`). v1.21: elke minuut ook hun meting (Gen2/3 `/rpc/Switch.GetStatus?id=0`, Gen1 `/meter/0`) → verbruik per lamp. LDR: 0 = donker, 100 = fel.
 
 ## 6. Robuustheid en diagnose
 
@@ -62,7 +62,7 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 
 - **Sheet:** `*R-VAKANTIEHUIZEN_Log`, tabblad **"Data"** (rij 1 titel, rij 2 koppen, data vanaf rij 3); oude data in "Archief v1.2". **Eén Sheet en één web-app-URL voor alle huizen.**
 - **Web-app-URL** (in `/settings` van elk huis): `https://script.google.com/macros/s/AKfycby95iiPEI0Zd7wKGgo_FXL5UD9LWJ4vu3GO_RVnOFa9mlxIM8lr7NjRh6w0aTfXKiT_kg/exec`
-- **Script:** `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` **v1.7**. 65 kolommen A–BM per soort data, in dezelfde volgorde als `/json` (sketch v1.18h): A–C identiteit · D–J temperaturen (D = kamer/regeling, E = DS kamer met Proliphix, F = DHT22) · K–O vocht en lucht · P–S verwarming (S = branduren in uren met 2 decimalen: eigen teller of Proliphix, key `bu` in minuten) · T–V SWW · W–Y licht en beweging · Z–AE verlichting · AF–AX elektriciteit · AY–BC gas en water · BD–BM diagnose. Tabel `COLUMNS` in het script; bij een herordening of nieuwe kolom: menu → Installeren / herstellen (verplaatst kolommen, data blijft). `MAX_ROWS` 50 000 voor alle huizen samen. Proliphix-mails: zie [PROLIPHIX §9](PROLIPHIX.md).
+- **Script:** `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` **v1.8**. 67 kolommen A–BO per soort data, in dezelfde volgorde als `/json` (sketch v1.18h): A–C identiteit · D–J temperaturen (D = kamer/regeling, E = DS kamer met Proliphix, F = DHT22) · K–O vocht en lucht · P–S verwarming (S = branduren in uren met 2 decimalen: eigen teller of Proliphix, key `bu` in minuten) · T–V SWW · W–Y licht en beweging · Z–AG verlichting (AF–AG vermogen en verbruik lampen) · AH–AZ elektriciteit · BA–BE gas en water · BF–BO diagnose. Tabel `COLUMNS` in het script; bij een herordening of nieuwe kolom: menu → Installeren / herstellen (verplaatst kolommen, data blijft). `MAX_ROWS` 50 000 voor alle huizen samen. Proliphix-mails: zie [PROLIPHIX §9](PROLIPHIX.md).
 - **Huisfilter:** keuzelijst in **C1** (ALL of één huis; verbergt rijen, wist niets). De filter begint op rij 1 (v1.3b): de filterknopjes staan in de zwarte balk, niet in de kolomkoppen. Menu → Huislijst herbouwen bouwt de lijst uit kolom C.
 - **Vorstalarm per mail, per huis:** kamer < 3 °C, boiler < 4 °C (enkel als SWW aanwezig), kelder < 2 °C; herstel boven alarm + 1,5 °C; max. 1 mail per 6 u; "geen data" na 3 u (uurlijkse trigger). Mail naar Filip via zijn eigen Gmail.
 - **Updaten:** code plakken en opslaan → **Implementeren → Implementaties beheren → potlood → Nieuwe versie** (anders draait de oude code) → Sheet herladen → menu **Vakantiehuizen → Installeren / herstellen**. **Nooit "Nieuwe implementatie"** (nieuwe URL, logging stopt). Bij script én sketch: eerst het script.
@@ -102,6 +102,7 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `H` | CO2 (ppm), SCD41 (gepland v1.18) | CO2 |
 | `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.19) | Vocht-bron |
 | `J` / `K` | Verwarming / SWW-boiler aanwezig | Verwarming / SWW-boiler |
+| `pw`, `kwh` | v1.21, enkel met Shelly's: vermogen lampen nu (W) en verbruik lampen (kWh, eigen teller uit de Shelly-metingen) | Vermogen lampen / Verbruik lampen |
 | `bu` | v1.19: branduren (min): eigen teller (relais 1 of 2, knop op 0 in `/advanced`) of met Proliphix diens teller | Branduren (u) (S, omgerekend naar uren) |
 | `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | DS kamer (E) |
 | `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | Branduren (S) |

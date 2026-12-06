@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.20 — 6 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.21 — 6 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,11 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.20: Proliphix-uptime (OID 2.1.1) juist gelezen: deze firmware geeft "u:mm:ss" (bv. 3:56:07),
+// Huidige versie v1.21: verbruik lampen via de Shelly-stopcontacten (Gen2/Gen3: /rpc/Switch.GetStatus, Gen1:
+//   /meter/0): elke minuut vermogen (W) en Wh-teller per Shelly; de controller telt de TOENAMES op per lamp
+//   (een Shelly-teller die na een stroomonderbreking op 0 springt, kost dus niets), NVS om het kwartier
+//   en vóór een herstart, knop "op 0". /advanced blok "Verbruik lampen"; /json "pw" (W) en "kwh".
+// v1.20: Proliphix-uptime (OID 2.1.1) juist gelezen: deze firmware geeft "u:mm:ss" (bv. 3:56:07),
 //   niet seconden zoals de API zegt. Vroeger las de sketch daar 3 s uit -> vals alarm "Proliphix is herstart".
 // v1.19: branduren-teller: tijd dat relais 1 OF relais 2 aan staat (ketel werkt), bewaard
 //   in NVS (om het kwartier en vóór elke geplande herstart); /advanced "op 0" met datum van de browser;
@@ -84,6 +88,8 @@ const CfgLabel CFG_LABELS[] = {
   {"plx_pass",      "Proliphix wachtwoord", 'x', '-'},
   {"bu_sec",        "Branduren-teller (s, niet teruggezet)", 's', '-'},   // v1.19
   {"bu_rst",        "Branduren: laatste reset (s sinds 1970, niet teruggezet)", 's', '-'},
+  {"lw_px",         "Verbruik lampen per pixel (Wh, niet teruggezet)", 's', '-'},   // v1.21
+  {"lw_rst",        "Verbruik lampen: laatste reset (s sinds 1970, niet teruggezet)", 's', '-'},
   {"sheets_min",    "Sheets-interval (min)", 's', 'i'},
   {"au_user",       "Login gebruikersnaam", 's', 's'},
   {"au_pass",       "Login wachtwoord", 'x', '-'},
@@ -135,7 +141,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.20"
+#define VH_VERSION "1.21"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -377,7 +383,9 @@ long burn_reset_t = 0;                   // lokale tijd (s sinds 1970) van de la
 unsigned long burn_last_ms = 0, burn_save_ms = 0;
 volatile long burn_reset_req = -1;       // reset gevraagd door /burn_reset (waarde = tijd van de browser)
 #define BURN_SAVE_MS (15UL * 60000UL)
+void lampSave();   // v1.21: verderop
 void burnSave() {
+  lampSave();        // v1.21: verbruik lampen mee bewaren
   if (burn_sec == burn_saved) return;
   Preferences pb;                        // eigen handle: botst niet met een open "preferences"
   if (!pb.begin("sjalay-cfg", false)) return;
@@ -403,7 +411,7 @@ void burnTick() {
     if (r1 || r2) burn_sec += dt / 1000UL;
     burn_last_ms = now - (dt % 1000UL);
   }
-  if (now - burn_save_ms >= BURN_SAVE_MS) { burn_save_ms = now; burnSave(); }
+  if (now - burn_save_ms >= BURN_SAVE_MS) { burn_save_ms = now; burnSave(); }   // v1.21: ook lampSave()
 }
 int sheets_last_code = 0;         // laatste HTTP-resultaatcode (0 = nog niet geprobeerd)
 unsigned long sheets_last_post = 0;  // millis() van laatste poging
@@ -437,6 +445,20 @@ char shelly_ip[MAX_PIXELS][MAX_SHELLY_PER_PIXEL][16];
 char shelly_nick[MAX_PIXELS][MAX_SHELLY_PER_PIXEL][24];
 int shelly_count[MAX_PIXELS] = {0};
 bool prev_pixel_on[MAX_PIXELS] = {false};   // voor rand-detectie: enkel sturen bij effectieve wissel
+
+// v1.21: verbruik lampen via de Shelly's (per pixel max. MAX_SHELLY_PER_PIXEL)
+float sh_w[MAX_PIXELS][MAX_SHELLY_PER_PIXEL];        // vermogen nu (W); NAN = onbekend
+float sh_last_wh[MAX_PIXELS][MAX_SHELLY_PER_PIXEL];  // vorige stand van de Shelly-teller (Wh); <0 = nog geen
+uint8_t sh_gen[MAX_PIXELS][MAX_SHELLY_PER_PIXEL];    // 0 onbekend, 2 = Gen2/Gen3 (/rpc), 1 = Gen1 (/meter/0)
+unsigned long sh_ok_ms[MAX_PIXELS][MAX_SHELLY_PER_PIXEL];
+float lamp_wh[MAX_PIXELS];                           // opgeteld verbruik per lamp (Wh), NVS-blob lw_px
+float lamp_saved_sum = 0;
+long  lamp_reset_t = 0;                              // lokale tijd (s sinds 1970) van de laatste reset
+volatile long lamp_reset_req = -1;
+int lamp_poll_idx = 0;                               // volgende Shelly (pixel * MAX_SHELLY_PER_PIXEL + slot)
+unsigned long lamp_next_ms = 0, lamp_cycle_ms = 0;
+#define LAMP_POLL_MS 60000UL                         // elke Shelly één keer per minuut
+#define LAMP_FRESH_MS (3UL * 60000UL)
 
 // Fade-engine (sin-ease, 1-10s, 20 stappen)
 uint8_t currR[MAX_PIXELS], currG[MAX_PIXELS], currB[MAX_PIXELS];
@@ -1143,6 +1165,117 @@ void buildShellyLabel(int idx, char *out, size_t outsize) {
   }
   strlcat(tmp, "</span>", sizeof(tmp));
   strlcpy(out, tmp, outsize);
+}
+
+// ============== v1.21: VERBRUIK LAMPEN (Shelly-metingen) ==============
+// Getal na "key": in een JSON-tekst vanaf positie from; NAN als het ontbreekt.
+static float shJsonNum(const String &b, const char *key, int from = 0) {
+  int i = b.indexOf(key, from);
+  if (i < 0) return NAN;
+  i += strlen(key);
+  while (i < (int)b.length() && (b[i] == ' ' || b[i] == ':')) i++;
+  if (i >= (int)b.length()) return NAN;
+  char c = b[i];
+  if (!(c == '-' || c == '.' || (c >= '0' && c <= '9'))) return NAN;
+  return b.substring(i).toFloat();
+}
+void lampSave() {
+  float sum = 0;
+  for (int i = 0; i < MAX_PIXELS; i++) sum += lamp_wh[i];
+  if (sum == lamp_saved_sum) return;
+  Preferences pl;
+  if (!pl.begin("sjalay-cfg", false)) return;
+  pl.putBytes("lw_px", lamp_wh, sizeof(lamp_wh));
+  pl.end();
+  lamp_saved_sum = sum;
+}
+// Eén Shelly uitlezen: vermogen (W) en teller (Wh). true = gelukt.
+static bool shellyRead(const char *ip, uint8_t &gen, float &w, float &wh) {
+  for (int attempt = 0; attempt < 2; attempt++) {
+    bool rpc = (gen != 1);
+    char url[64];
+    if (rpc) snprintf(url, sizeof(url), "http://%s/rpc/Switch.GetStatus?id=0", ip);
+    else     snprintf(url, sizeof(url), "http://%s/meter/0", ip);
+    WiFiClient client; HTTPClient http;
+    http.setConnectTimeout(1000); http.setTimeout(1500);
+    if (!http.begin(client, url)) return false;
+    int code = http.GET();
+    String b = (code == 200) ? http.getString() : String();
+    http.end();
+    if (code == 200) {
+      if (rpc) {                                   // {"apower":12.3,...,"aenergy":{"total":123.456,...}}
+        int a = b.indexOf("\"aenergy\"");
+        w = shJsonNum(b, "\"apower\"");
+        wh = (a >= 0) ? shJsonNum(b, "\"total\"", a) : NAN;
+      } else {                                     // {"power":12.3,...,"total":7420} (total in watt-minuten)
+        w = shJsonNum(b, "\"power\"");
+        float wmin = shJsonNum(b, "\"total\"");
+        wh = isnan(wmin) ? NAN : wmin / 60.0f;
+      }
+      if (isnan(w)) return false;                  // Shelly zonder meting
+      gen = rpc ? 2 : 1;
+      return true;
+    }
+    if (rpc && gen == 0 && code == 404) { gen = 1; continue; }   // Gen1: geen /rpc -> /meter/0 proberen
+    return false;
+  }
+  return false;
+}
+// In loop(): telkens één Shelly, zodat elke Shelly één keer per minuut aan de beurt komt.
+void lampPoll() {
+  unsigned long now = millis();
+  if (lamp_reset_req >= 0) {
+    long t = lamp_reset_req; lamp_reset_req = -1;
+    for (int i = 0; i < MAX_PIXELS; i++) lamp_wh[i] = 0;
+    lamp_reset_t = t; lamp_saved_sum = -1;
+    lampSave();
+    Preferences pl; if (pl.begin("sjalay-cfg", false)) { pl.putLong("lw_rst", lamp_reset_t); pl.end(); }
+    Serial.println("[LAMP] verbruik op 0");
+  }
+  if (ap_mode_active || WiFi.status() != WL_CONNECTED) return;
+  if (lamp_next_ms != 0 && (long)(now - lamp_next_ms) < 0) return;
+  const int total = MAX_PIXELS * MAX_SHELLY_PER_PIXEL;
+  for (int n = 0; n < total; n++) {                // volgende geconfigureerde Shelly zoeken
+    if (lamp_poll_idx == 0) {                      // begin van een ronde: hoogstens één ronde per minuut
+      if (lamp_cycle_ms != 0 && now - lamp_cycle_ms < LAMP_POLL_MS) { lamp_next_ms = lamp_cycle_ms + LAMP_POLL_MS; return; }
+      lamp_cycle_ms = now ? now : 1;
+    }
+    int k = lamp_poll_idx; lamp_poll_idx = (lamp_poll_idx + 1) % total;
+    int px = k / MAX_SHELLY_PER_PIXEL, sl = k % MAX_SHELLY_PER_PIXEL;
+    if (px >= pixels_num || sl >= shelly_count[px]) continue;
+    setStage(STG_SHELLY);
+    float w, wh;
+    if (shellyRead(shelly_ip[px][sl], sh_gen[px][sl], w, wh)) {
+      sh_w[px][sl] = w;
+      sh_ok_ms[px][sl] = millis();
+      if (!isnan(wh)) {
+        float last = sh_last_wh[px][sl];
+        if (last >= 0) {
+          float d = wh - last;
+          if (d >= 0 && d < 200.0f) lamp_wh[px] += d;     // normale toename (max. 200 Wh per minuut)
+          else if (d < 0) lamp_wh[px] += wh;              // Shelly-teller herstart: enkel de nieuwe stand
+        }
+        sh_last_wh[px][sl] = wh;
+      }
+    } else {
+      sh_w[px][sl] = NAN;
+    }
+    lamp_next_ms = millis() + 1000UL;              // 1 s tot de volgende Shelly
+    if (lamp_next_ms == 0) lamp_next_ms = 1;
+    return;
+  }
+  lamp_next_ms = now + LAMP_POLL_MS;               // geen Shelly's ingesteld
+}
+// Vermogen nu van één lamp (som van zijn Shelly's); NAN als geen enkele recente meting.
+static float lampW(int px) {
+  float sum = 0; bool any = false;
+  for (int s2 = 0; s2 < shelly_count[px]; s2++)
+    if (sh_ok_ms[px][s2] && millis() - sh_ok_ms[px][s2] < LAMP_FRESH_MS && !isnan(sh_w[px][s2])) { sum += sh_w[px][s2]; any = true; }
+  return any ? sum : NAN;
+}
+static bool lampAnyShelly() {
+  for (int i = 0; i < pixels_num; i++) if (shelly_count[i] > 0) return true;
+  return false;
 }
 
 // ============== v1.4 DIAGNOSE-HELPERS ==============
@@ -1954,6 +2087,13 @@ String getJSON() {
   // 7. verlichting
   snprintf(b, sizeof(b), ",\"n\":%d,\"o\":%d,\"p\":%d,\"q\":%d,\"r\":\"%s\",\"s\":%d",
     bed ? 1 : 0, (int)neo_r, (int)neo_g, (int)neo_b, pixAan, pixel0_mode); out += b;
+  if (lampAnyShelly()) {   // v1.21: verbruik lampen (Shelly's)
+    float pw = 0, wh = 0; bool any = false;
+    for (int i = 0; i < pixels_num; i++) { float w = lampW(i); if (!isnan(w)) { pw += w; any = true; } wh += lamp_wh[i]; }
+    if (any) snprintf(b, sizeof(b), ",\"pw\":%.0f,\"kwh\":%.3f", pw, wh / 1000.0f);
+    else     snprintf(b, sizeof(b), ",\"pw\":null,\"kwh\":%.3f", wh / 1000.0f);
+    out += b;
+  }
   // 8. elektriciteit (P1)
   out += p1JsonPart();
   // 9. gas en water
@@ -2019,6 +2159,10 @@ void loadConfigFromNVS() {
   heat_via = constrain(preferences.getInt("heat_via", 0), 0, 1);   // v1.18
   burn_sec = preferences.getUInt("bu_sec", 0); burn_saved = burn_sec;   // v1.19
   burn_reset_t = preferences.getLong("bu_rst", 0);
+  if (preferences.getBytesLength("lw_px") == sizeof(lamp_wh)) preferences.getBytes("lw_px", lamp_wh, sizeof(lamp_wh));   // v1.21
+  { float sum = 0; for (int i = 0; i < MAX_PIXELS; i++) sum += lamp_wh[i]; lamp_saved_sum = sum; }
+  lamp_reset_t = preferences.getLong("lw_rst", 0);
+  for (int i = 0; i < MAX_PIXELS; i++) for (int j = 0; j < MAX_SHELLY_PER_PIXEL; j++) { sh_w[i][j] = NAN; sh_last_wh[i][j] = -1; }
   { String t = preferences.getString("plx_ip", ""); strlcpy(plx_ip, t.c_str(), sizeof(plx_ip)); }
   { String t = preferences.getString("plx_user", "admin"); strlcpy(plx_user, t.c_str(), sizeof(plx_user)); }
   { String t = preferences.getString("plx_pass", ""); strlcpy(plx_pass, t.c_str(), sizeof(plx_pass)); }
@@ -2609,6 +2753,39 @@ void handleStatus(AsyncWebServerRequest *request) {
       pixel_nicknames[i], shellyLbl, i, pixel_on[i] ? hexcol : "#bbb", i, i, pixel_on[i] ? " checked" : "");
   }
   p->print("</table>");
+
+  // v1.21: verbruik lampen (Shelly-metingen)
+  if (lampAnyShelly()) {
+    const char* TH3 = "<td class=\"value\" style=\"background:none;color:#369;font-weight:bold;\">";
+    p->printf("<div class=\"group-title\">Verbruik lampen (Shelly)</div><table>"
+      "<tr><td class=\"label\"></td>%sNu</td>%sVerbruik</td>%sStatus</td></tr>", TH3, TH3, TH3);
+    float tw = 0, twh = 0; bool tany = false;
+    for (int i = 0; i < pixels_num; i++) {
+      if (shelly_count[i] == 0) continue;
+      char nicks[96] = "";
+      for (int j = 0; j < shelly_count[i]; j++) { if (j) strlcat(nicks, ", ", sizeof(nicks)); strlcat(nicks, shelly_nick[i][j], sizeof(nicks)); }
+      int ok = 0;
+      for (int j = 0; j < shelly_count[i]; j++) if (sh_ok_ms[i][j] && millis() - sh_ok_ms[i][j] < LAMP_FRESH_MS) ok++;
+      float w = lampW(i);
+      if (!isnan(w)) { tw += w; tany = true; }
+      twh += lamp_wh[i];
+      char wt[16]; if (isnan(w)) strlcpy(wt, "&ndash;", sizeof(wt)); else snprintf(wt, sizeof(wt), "%.0f W", w);
+      p->printf("<tr><td class=\"label\">%s<br><span style=\"font-size:11px;color:#888;\">%s</span></td>"
+        "<td class=\"value\">%s</td><td class=\"value\">%.2f kWh</td><td class=\"value\" style=\"color:%s;\">%s</td></tr>",
+        pixel_nicknames[i], nicks, wt, lamp_wh[i] / 1000.0f,
+        ok == shelly_count[i] ? "#2a9d2a" : "#c00",
+        ok == shelly_count[i] ? "OK" : (ok == 0 ? "geen meting" : "deels"));
+    }
+    char since[24] = "onbekend";
+    if (lamp_reset_t > 0) { time_t tt = (time_t)lamp_reset_t; struct tm tmv; gmtime_r(&tt, &tmv);
+      snprintf(since, sizeof(since), "%02d/%02d/%04d", tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900); }
+    char twt[16]; if (tany) snprintf(twt, sizeof(twt), "%.0f W", tw); else strlcpy(twt, "&ndash;", sizeof(twt));
+    p->printf("<tr><td class=\"label\"><b>Totaal</b><br><span style=\"font-size:11px;color:#888;\">sinds %s</span></td>"
+      "<td class=\"value\"><b>%s</b></td><td class=\"value\"><b>%.2f kWh</b></td>"
+      "<td class=\"control\"><a class=\"btn\" href=\"#\" onclick=\"if(confirm('Verbruik lampen op 0 zetten?')){var d=new Date();"
+      "fetch('/lamp_reset?t='+(Math.floor(d.getTime()/1000)-d.getTimezoneOffset()*60));setTimeout(function(){location.reload();},2000);}return false;\">op 0</a></td></tr></table>",
+      since, twt, twh / 1000.0f);
+  }
 
   p->print("<div class=\"group-title\">Beweging</div><table>");
   p->printf("<tr><td class=\"label\" id=\"v-movlbl\">PIR MOV1 trig/%d min</td><td class=\"value\" id=\"v-mov\" colspan=\"2\">%d</td></tr>", sheets_interval_min, mov1_triggers);
@@ -3210,6 +3387,13 @@ void handlePlxAlarmClear(AsyncWebServerRequest *request) {
   request->send(200, "text/plain", "OK");
 }
 
+// v1.21: verbruik lampen op 0 (?t = lokale tijd van de browser)
+void handleLampReset(AsyncWebServerRequest *request) {
+  long t = request->hasParam("t") ? request->getParam("t")->value().toInt() : 0;
+  lamp_reset_req = (t > 1700000000L) ? t : 0;
+  request->send(200, "text/plain", "OK");
+}
+
 // v1.19: branduren-teller op 0 (?t = lokale tijd van de browser, s sinds 1970)
 void handleBurnReset(AsyncWebServerRequest *request) {
   long t = request->hasParam("t") ? request->getParam("t")->value().toInt() : 0;
@@ -3662,6 +3846,7 @@ void setup() {
   server.on("/plx_hold", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxHold(r); });          // v1.18d
   server.on("/plx_alarm_clear", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxAlarmClear(r); });   // v1.18d
   server.on("/plx_clock", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxClock(r); });        // v1.18d
+  server.on("/lamp_reset", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleLampReset(r); });   // v1.21
   server.on("/burn_reset", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleBurnReset(r); });   // v1.19
   server.on("/plx_sd_add", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxSdAdd(r); });       // v1.18e
   server.on("/plx_sd_del", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handlePlxSdDel(r); });       // v1.18e
@@ -3867,6 +4052,7 @@ void loop() {
 
   pollP1();   // v1.14: HomeWizard P1, elke 10 s (doet niets zonder IP)
   burnTick();       // v1.19: branduren-teller
+  lampPoll();       // v1.21: verbruik lampen (Shelly's)
   pollProliphix();   // v1.18: Proliphix, elke 60 s + opdrachten van de webpagina (doet niets zonder IP)
 
   // Google Sheets: elke 5 min (HTTPS POST blokkeert kort, ~0.5-2s — aanvaardbaar op deze cadans)

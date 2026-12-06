@@ -4,6 +4,13 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.21 (6dec26) — verbruik lampen via de Shelly's
+- Elke Shelly die aan een pixel gekoppeld is, wordt **één keer per minuut** uitgelezen (telkens één Shelly per keer, 1 s ertussen): Gen2/Gen3 `/rpc/Switch.GetStatus?id=0` → `apower` (W) en `aenergy.total` (Wh); Gen1 `/meter/0` → `power` en `total` (watt-minuten). Sjalay: 4 × Shelly Plug S Gen3.
+- **Eigen teller per lamp** = som van de **toenames** van de Shelly-teller. Valt de Shelly-teller terug (stroomonderbreking, update), dan telt enkel de nieuwe stand: het totaal blijft kloppen. Bewaard in NVS (`lw_px`, `lw_rst`) om het kwartier en vóór elke geplande herstart; knop **op 0** (`/lamp_reset?t=`, admin).
+- `/advanced`: blok **Verbruik lampen (Shelly)**: per lamp vermogen nu, verbruik (kWh) en status; totaal met datum van de laatste reset.
+- `/json` (enkel als er Shelly's ingesteld zijn): **`pw`** (W nu, totaal) en **`kwh`** (verbruik lampen), dezelfde sleutels als ROOM v3.20. Apps Script v1.8.
+- De Shelly op de voeding van de controller hangt niet aan een pixel en telt niet mee.
+
 ### v1.20 (6dec26) — Proliphix-uptime juist gelezen
 - OID 2.1.1 (`systemUptime`) geeft op deze NT10e-firmware **`u:mm:ss`** (bv. `3:56:07`), **niet seconden** zoals de API zegt. De sketch las daar het eerste getal (3) uit = "3 s aan" → het herstartalarm stond voortdurend aan en Apps Script mailde "Proliphix is herstart" telkens het even uitging (na een mislukte detaillezing, ±om de 7–8 u). Nieuw: `plxUptime()` leest `u:mm:ss`, `u:mm`, een vorm met dagen ervoor, of gewone seconden.
 
@@ -123,6 +130,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.8 (6/12) | Kolommen **Vermogen lampen (W)** (`pw`) en **Verbruik lampen (kWh)** (`kwh`) in de groep verlichting (67 kolommen; elektriciteit nu AH–AZ, gas/water BA–BE, diagnose BF–BO). Installeren / herstellen voegt ze op hun plaats in |
 | v1.7 (3/12) | Kolom S **Branduren (u)**: uren met 2 decimalen (de controllers sturen minuten in `bu`). Bestaande rijen eenmalig omgerekend door Installeren / herstellen (of vanzelf bij de eerste POST) |
 | v1.6 (3/12) | **Opkuis:** menu **Vakantiehuizen** in de Sheet met 4 functies (Installeren / herstellen · Testmails sturen · Alarmen wissen · Huislijst herbouwen); al de rest intern (`_`). Oude functies weg (archief v1.3, losse tests, setupHeaders, stopNoDataFor). Trigger heet nu `uurlijkseControle` (Installeren vervangt de oude). Kolom S Branduren = key `bu` (oudere rijen `plx_bu`) |
 | v1.5 (3/12) | **Nieuwe kolomvolgorde per soort** (A–C identiteit · D–J temperaturen · K–O vocht · P–S verwarming · T–V SWW · W–Y licht/beweging · Z–AE verlichting · AF–AX elektriciteit · AY–BC gas/water · BD–BM diagnose). Namen: Temp1 → Kamer (°C), Temp2 → DHT22 (°C), Kamer → Huis. `herschikKolommen()` verplaatst de bestaande kolommen (data blijft); doPost doet het vanzelf bij de eerste POST |

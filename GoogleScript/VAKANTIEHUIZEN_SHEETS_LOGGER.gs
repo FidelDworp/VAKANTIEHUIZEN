@@ -1,5 +1,5 @@
 // ============================================================
-// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER — Google Apps Script v1.7 (3 dec 2026)
+// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER — Google Apps Script v1.8 (6 dec 2026)
 // Ontvangt de JSON van de vakantiehuis-controllers (één sketch voor Sjalay en Ysermonde) en logt
 // naar ÉÉN Sheet, tabblad "Data", voor alle huizen. Huisfilter: keuzelijst in C1.
 // Waarschuwingsmails per huis: vorst (kamer/boiler/kelder), "geen data", Proliphix (Ysermonde).
@@ -11,6 +11,8 @@
 //
 // Kolommen: tabel COLUMNS hieronder, in dezelfde groepsvolgorde als /json (sketch v1.18h+).
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md in de repo VAKANTIEHUIZEN.
+//   v1.8: kolommen "Vermogen lampen (W)" en "Verbruik lampen (kWh)" in de groep verlichting (keys pw, kwh;
+//         sketch v1.21, Shelly-metingen). Installeren / herstellen voegt ze op hun plaats in (data blijft).
 //   v1.7: Branduren in uren met 2 decimalen (controllers sturen minuten); oude rijen omgerekend door
 //         Installeren / herstellen (of vanzelf bij de eerste POST).
 //   v1.6: opkuis (menu, 4 functies), kolom Branduren = key "bu" (eigen teller of Proliphix, sketch v1.19).
@@ -29,7 +31,7 @@ const HEADER_ROWS = 2;      // Rij 1 = keuzelijst (C1) + titel (D1), Rij 2 = kol
 const SHEET_NAME  = "Data"; // naam van het tabblad met de logrijen
 const FILTER_CELL = "C1";   // keuzelijst huisfilter (boven de kolom "Huis")
 const ROOM_COL    = 3;      // kolom C = Huis (room-naam van de controller)
-const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.7";
+const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.8";
 // ============================================================
 
 // null/undefined (ongeldige of ontbrekende meting) -> lege cel; anders de waarde (0 blijft 0)
@@ -109,48 +111,50 @@ const COLUMNS = [
   { h: "B",              w: 35,  val: function (d) { return d.q || 0; } },                                // AC q
   { h: "Pixels aan",     w: 110, val: function (d) { return d.r || "P=00000000"; } },                     // AD r (tekst, bewaart nullen)
   { h: "Pixel mode",     w: 70,  val: function (d) { return d.s || 0; } },                                // AE s
+  { h: "Vermogen lampen (W)",   w: 70, f: "0",    val: k_("pw") },                                         // AF pw (v1.8, Shelly's)
+  { h: "Verbruik lampen (kWh)", w: 75, f: "0.00", val: k_("kwh") },                                        // AG kwh (v1.8)
 
   // ---- 8. Elektriciteit (HomeWizard P1-meter) ----
-  { h: "P1 status",          w: 55, f: "0",     val: k_("pa") }, // AF pa 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data
-  { h: "Vermogen (W)",       w: 70, f: "0",     val: k_("pb") }, // AG pb active_power_w (negatief = injectie)
-  { h: "L1 (W)",             w: 55, f: "0",     val: k_("pc") }, // AH pc
-  { h: "L2 (W)",             w: 55, f: "0",     val: k_("pd") }, // AI pd (leeg bij 1 fase)
-  { h: "L3 (W)",             w: 55, f: "0",     val: k_("pe") }, // AJ pe (leeg bij 1 fase)
-  { h: "Kwartier (W)",       w: 65, f: "0",     val: k_("pk") }, // AK pk active_power_average_w (capaciteitstarief)
-  { h: "Maandpiek (W)",      w: 70, f: "0",     val: k_("pl") }, // AL pl montly_power_peak_w
-  { h: "Tarief",             w: 50, f: "0",     val: k_("pj") }, // AM pj 1 = dag, 2 = nacht (België, te bevestigen)
-  { h: "Afname dag (kWh)",   w: 80, f: "0.000", val: k_("pf") }, // AN pf
-  { h: "Afname nacht (kWh)", w: 80, f: "0.000", val: k_("pg") }, // AO pg
-  { h: "Injectie dag (kWh)", w: 80, f: "0.000", val: k_("ph") }, // AP ph
-  { h: "Injectie nacht (kWh)",w: 80, f: "0.000", val: k_("pi") }, // AQ pi
-  { h: "U L1 (V)",           w: 55, f: "0.0",   val: k_("pm") }, // AR pm
-  { h: "U L2 (V)",           w: 55, f: "0.0",   val: k_("pn") }, // AS pn
-  { h: "U L3 (V)",           w: 55, f: "0.0",   val: k_("po") }, // AT po
-  { h: "I L1 (A)",           w: 55, f: "0.00",  val: k_("pp") }, // AU pp
-  { h: "I L2 (A)",           w: 55, f: "0.00",  val: k_("pq") }, // AV pq
-  { h: "I L3 (A)",           w: 55, f: "0.00",  val: k_("pr") }, // AW pr
-  { h: "Stroomuitval",       w: 65, f: "0",     val: k_("pu") }, // AX pu long_power_fail_count
+  { h: "P1 status",          w: 55, f: "0",     val: k_("pa") }, // AH pa 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data
+  { h: "Vermogen (W)",       w: 70, f: "0",     val: k_("pb") }, // AI pb active_power_w (negatief = injectie)
+  { h: "L1 (W)",             w: 55, f: "0",     val: k_("pc") }, // AJ pc
+  { h: "L2 (W)",             w: 55, f: "0",     val: k_("pd") }, // AK pd (leeg bij 1 fase)
+  { h: "L3 (W)",             w: 55, f: "0",     val: k_("pe") }, // AL pe (leeg bij 1 fase)
+  { h: "Kwartier (W)",       w: 65, f: "0",     val: k_("pk") }, // AM pk active_power_average_w (capaciteitstarief)
+  { h: "Maandpiek (W)",      w: 70, f: "0",     val: k_("pl") }, // AN pl montly_power_peak_w
+  { h: "Tarief",             w: 50, f: "0",     val: k_("pj") }, // AO pj 1 = dag, 2 = nacht (België, te bevestigen)
+  { h: "Afname dag (kWh)",   w: 80, f: "0.000", val: k_("pf") }, // AP pf
+  { h: "Afname nacht (kWh)", w: 80, f: "0.000", val: k_("pg") }, // AQ pg
+  { h: "Injectie dag (kWh)", w: 80, f: "0.000", val: k_("ph") }, // AR ph
+  { h: "Injectie nacht (kWh)",w: 80, f: "0.000", val: k_("pi") }, // AS pi
+  { h: "U L1 (V)",           w: 55, f: "0.0",   val: k_("pm") }, // AT pm
+  { h: "U L2 (V)",           w: 55, f: "0.0",   val: k_("pn") }, // AU pn
+  { h: "U L3 (V)",           w: 55, f: "0.0",   val: k_("po") }, // AV po
+  { h: "I L1 (A)",           w: 55, f: "0.00",  val: k_("pp") }, // AW pp
+  { h: "I L2 (A)",           w: 55, f: "0.00",  val: k_("pq") }, // AX pq
+  { h: "I L3 (A)",           w: 55, f: "0.00",  val: k_("pr") }, // AY pr
+  { h: "Stroomuitval",       w: 65, f: "0",     val: k_("pu") }, // AZ pu long_power_fail_count
 
   // ---- 9. Gas en water ----
-  { h: "Gas (m³)",           w: 75, f: "0.000", val: k_("ps") }, // AY ps total_gas_m3
-  { h: "Gas tijd",           w: 125, val: function (d) { return gasTime_(d.pt); } }, // AZ pt gas_timestamp
-  { h: "Water status",       w: 60, f: "0",     val: k_("wa") }, // BA wa 0 OK, 1 geen antwoord, 2 niet ingesteld
-  { h: "Water (m³)",         w: 75, f: "0.000", val: k_("wb") }, // BB wb meterstand
-  { h: "Debiet (l/min)",     w: 65, f: "0.0",   val: k_("wc") }, // BC wc
+  { h: "Gas (m³)",           w: 75, f: "0.000", val: k_("ps") }, // BA ps total_gas_m3
+  { h: "Gas tijd",           w: 125, val: function (d) { return gasTime_(d.pt); } }, // BB pt gas_timestamp
+  { h: "Water status",       w: 60, f: "0",     val: k_("wa") }, // BC wa 0 OK, 1 geen antwoord, 2 niet ingesteld
+  { h: "Water (m³)",         w: 75, f: "0.000", val: k_("wb") }, // BD wb meterstand
+  { h: "Debiet (l/min)",     w: 65, f: "0.0",   val: k_("wc") }, // BE wc
 
   // ---- 10. Controller en diagnose ----
-  { h: "Dongle Wi-Fi (%)",   w: 65, f: "0",     val: k_("pv") }, // BD pv
-  { h: "RSSI (dBm)",     w: 60,  val: function (d) { return d.u || 0; } },                                // BE u
-  { h: "Heap vrij (KB)", w: 70,  val: function (d) { return d.v || 0; } },                                // BF v
-  { h: "Heap blok (KB)", w: 70,  val: function (d) { return d.w || 0; } },                                // BG w
-  { h: "Reset",          w: 80,  val: function (d) { return d.z || ""; } },                               // BH z
-  { h: "Boots",          w: 50,  val: k_("A") },                                                          // BI A
-  { h: "POST fouten",    w: 60,  val: k_("D") },                                                          // BJ D
-  { h: "DS count",       w: 55,  val: function (d) { return d.x || 0; } },                                // BK x
-  { h: "DHT reeks",      w: 55,  val: k_("B") },                                                          // BL B
-  { h: "DHT fouten",     w: 55,  val: k_("C") },                                                          // BM C
+  { h: "Dongle Wi-Fi (%)",   w: 65, f: "0",     val: k_("pv") }, // BF pv
+  { h: "RSSI (dBm)",     w: 60,  val: function (d) { return d.u || 0; } },                                // BG u
+  { h: "Heap vrij (KB)", w: 70,  val: function (d) { return d.v || 0; } },                                // BH v
+  { h: "Heap blok (KB)", w: 70,  val: function (d) { return d.w || 0; } },                                // BI w
+  { h: "Reset",          w: 80,  val: function (d) { return d.z || ""; } },                               // BJ z
+  { h: "Boots",          w: 50,  val: k_("A") },                                                          // BK A
+  { h: "POST fouten",    w: 60,  val: k_("D") },                                                          // BL D
+  { h: "DS count",       w: 55,  val: function (d) { return d.x || 0; } },                                // BM x
+  { h: "DHT reeks",      w: 55,  val: k_("B") },                                                          // BN B
+  { h: "DHT fouten",     w: 55,  val: k_("C") },                                                          // BO C
 ];
-const NUM_COLS = COLUMNS.length;  // 65 = A..BM
+const NUM_COLS = COLUMNS.length;  // 67 = A..BO
 
 function getLogSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();

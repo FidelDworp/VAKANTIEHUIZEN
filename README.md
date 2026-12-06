@@ -56,5 +56,5 @@ Zoals ze nu in `/settings` staan (volledige lijst: de configbestanden in `bin/`,
 |---|---|
 | `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER/` | sketch (`.ino`, versie in `VH_VERSION`) + `partitions.csv` (16 MB); rechtstreeks te openen in de Arduino IDE |
 | `bin/` | firmware: **v1.17** via `/update` (en v1.16 als terugval), `…_v1.17_VOLLEDIG.bin` voor een nieuw bord via de browser, plus per controller het laatste **configbestand** (`<room>_config_<datum>.json`, via `/settings` → Downloaden; wachtwoorden als `***`; terugzetten via `/settings` → Terugzetten) |
-| `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` | Apps Script **v1.7** voor de gemeenschappelijke Sheet `*R-VAKANTIEHUIZEN_Log` |
+| `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` | Apps Script **v1.8** voor de gemeenschappelijke Sheet `*R-VAKANTIEHUIZEN_Log` |
 | `docs/` | documentatie (tabel hierboven) |
