@@ -73,6 +73,7 @@ Doel: bij een defecte controller de vervanger snel en juist instellen (Shelly-IP
 
 - **Ysermonde:** ingebruikname volgens [YSERMONDE §5](YSERMONDE.md#5-checklist-ingebruikname) (eerst vast IP en P1-IP leegmaken vóór vertrek; ter plaatse subnet naar 192.168.20.x). **Claude haalt die checklist boven zodra Filip in Ysermonde is.**
 - **Sjalay:** volgend bezoek volgens [SJALAY §B4](SJALAY.md#b4-openstaande-punten-ter-plaatse): Shelly Plug, meten, zwaardere voeding, CV AAN-kant testen, SCD41 en extra DS18B20's meebrengen.
+- **Apple Home of Google Home (als het er ooit komt):** elk element als **apart toestel met eigen naam**, niet als onderdeel van één samengesteld toestel (afspraak FiDel 9/12, Zarlar).
 
 ## 5. Voor Claude
 
