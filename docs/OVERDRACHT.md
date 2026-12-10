@@ -1,6 +1,6 @@
 # Overdracht — Vakantiehuizen-controller
 
-*Om een nieuw gesprek met Claude te starten. Stand 3/12/2026 — Filip Delannoy (FiDel), Zarlardinge (BE).*
+*Om een nieuw gesprek met Claude te starten. Stand 10/12/2026 — Filip Delannoy (FiDel), Zarlardinge (BE).*
 
 Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sketch voor de vakantiehuizen **Sjalay** (Recht) en **Ysermonde** (Nieuwpoort). Overzicht en instellingen per huis: [README](../README.md).
 
@@ -20,7 +20,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 | | Sjalay | Ysermonde |
 |---|---|---|
-| Firmware | **v1.18h** (3/12; v1.19 klaar) | **v1.18h** (bord thuis; v1.19 klaar) |
+| Firmware | **v1.21** (10/12) | **v1.21** (10/12, bord thuis) |
 | Stabiliteit | v1.14: 44 u zonder herstart; v1.14d: eerste rijen OK | 24 u zonder herstart (26→27/11) |
 | Bijzonder | DHT22 dood sinds 26/10 (power cycle nodig, Shelly Plug bij volgend bezoek) | **verwarming via Proliphix** (v1.18, [PROLIPHIX](PROLIPHIX.md)); RoomSense aangesloten (DS, DHT, LDR, PIR); netwerk al op 192.168.20.x (30/11) |
 
