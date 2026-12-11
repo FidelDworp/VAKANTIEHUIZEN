@@ -20,7 +20,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 | | Sjalay | Ysermonde |
 |---|---|---|
-| Firmware | **v1.21** (10/12; v1.22 klaar 11/12) | **v1.21** (10/12, bord thuis) |
+| Firmware | **v1.22** (11/12; v1.23 klaar) | **v1.22** (11/12, bord thuis) |
 | Stabiliteit | v1.14: 44 u zonder herstart; v1.14d: eerste rijen OK | 24 u zonder herstart (26→27/11) |
 | Bijzonder | DHT22 dood sinds 26/10 (power cycle nodig, Shelly Plug bij volgend bezoek) | **verwarming via Proliphix** (v1.18, [PROLIPHIX](PROLIPHIX.md)); RoomSense aangesloten (DS, DHT, LDR, PIR); netwerk al op 192.168.20.x (30/11) |
 
@@ -47,8 +47,10 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.20** | **Proliphix-uptime juist lezen** (`u:mm:ss`): einde van de valse mails "Proliphix is herstart" | 6/12 geschreven; test |
 | **v1.21** | **Verbruik lampen** via de Shelly's (W en kWh per lamp, `pw`/`kwh`) + Apps Script v1.8 | 6/12 geschreven; test |
 | **v1.22** | `/json` in de nieuwe Sheet-volgorde (essentie eerst), `x` weg, DS-rollen **CV-aanvoer** / **SWW-aanvoer** + Apps Script v1.9 | 11/12 geschreven; eerst script, dan OTA; test |
-| v1.23 | SCD41: CO2 tonen en loggen (key `H`) | later |
-| v1.24 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.23 |
+| **v1.23** | **DS18B20-namen en -rollen aan het adres** (herscan behoudt nummers, ontbrekende blijven staan, vergeten; adres + temp in `/settings`; terugzetten op adres) | 11/12 geschreven; test |
+| v1.24 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
+| v1.25 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.26 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.25 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)

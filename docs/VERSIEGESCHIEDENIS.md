@@ -4,6 +4,13 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.23 (11dec26) — DS18B20-namen en -rollen blijven bij hun sensor
+- **Probleem (Sjalay 11/12):** namen en rollen (kamer, boiler, kelder, CV-aanvoer, SWW-aanvoer) hingen aan het **volgnummer**, niet aan het adres. "Herscan DS18B20-bus" nummerde opnieuw in de volgorde van de bus (die hangt af van de adressen): na het bijplaatsen van sensoren, of als er tijdens de scan één even niet antwoordde, schoven de nummers op en stonden namen en rollen bij een andere sensor (verwarming op de verkeerde temperatuur).
+- **Herscan op adres:** een bekende sensor houdt zijn nummer, naam en rollen; **nieuwe sensoren komen achteraan** met een standaardnaam (nooit de naam van een vroegere sensor); een bekende sensor die niet antwoordt, **blijft staan** met status "geen antwoord".
+- `/settings`: per sensor het **adres** (16 hex-tekens, zoals in het configbestand), de temperatuur nu en de status; knop **vergeten** voor een sensor die niet antwoordt (niet voor de kamersensor; nummers erboven schuiven op mét naam en rollen). Tip op de pagina: sensor in de hand opwarmen om hem te herkennen.
+- **Config terugzetten:** DS-namen en -rollen gaan via het **adres** naar de juiste sensor (ook op een vervangbord met dezelfde sensoren). Oude bestanden zonder adressen: zoals vroeger op nummer. Een kamerrol die niet herkend wordt, laat de huidige keuze staan.
+- Lezing: antwoordt niemand (alle bytes 0xFF), dan telt dat als fout, niet als −0,06 °C.
+
 ### v1.22 (11dec26) — `/json` in de nieuwe Sheet-volgorde, DS-rollen hernoemd
 - `/json` per groep in de volgorde van Apps Script v1.9, **essentie eerst**: basis (`room`) · verwarming living (`d`, `dsk`, `y`, `c`, `b`, `F`, `bu`, `h`, Proliphix) · andere temperaturen en klimaat (`E`, `e`, `f`, `g`) · SWW (`k`, `j`, `i`, `G`) · energie (`pb`, `pk`, `pl`, `pf`–`pi`, `ps`) · verlichting en aanwezigheid (`pw`, `kwh`, `l`, `m`, `t`, `n`, `s`, `r`, `o`–`q`) · P1-details (`pa`, `pj`, `pc`–`pe`, `pm`–`pr`, `pu`, `pt`, `wa`, `pv`) · diagnose (`a`, `J`, `K`, `u`, `v`, `w`, `z`, `A`, `D`, `B`, `C`). **Sleutels ongewijzigd.**
 - **`x` (aantal DS18B20's) weg:** dat getal komt uit de laatste scan en verandert nooit tijdens het loggen. `/advanced` toont het nog bij het laden van de pagina.

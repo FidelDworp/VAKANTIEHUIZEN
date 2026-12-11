@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.22 — 11 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.23 — 11 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,10 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.22: /json in de nieuwe groepsvolgorde van de Sheet (Apps Script v1.9): verwarming living,
+// Huidige versie v1.23: DS18B20-namen en -rollen blijven bij hun sensor (adres). Herscan houdt bekende sensoren
+//   op hun nummer, nieuwe komen achteraan, ontbrekende blijven staan ("geen antwoord", knop vergeten).
+//   /settings toont per sensor adres, temperatuur en status. Config terugzetten koppelt namen/rollen via het adres.
+// v1.22: /json in de nieuwe groepsvolgorde van de Sheet (Apps Script v1.9): verwarming living,
 //   kamers en klimaat, SWW, energie, verlichting, P1-details, diagnose. Sleutels ongewijzigd; "x" (DS count) weg.
 //   DS-rollen hernoemd: ketelpomp -> CV-aanvoer, retour -> SWW-aanvoer (NVS-sleutels ds_pump/ds_return blijven).
 // v1.21: verbruik lampen via de Shelly-stopcontacten (Gen2/Gen3: /rpc/Switch.GetStatus, Gen1:
@@ -144,7 +147,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.22"
+#define VH_VERSION "1.23"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -597,56 +600,112 @@ int countRecent(unsigned long *buf, int size, unsigned long windowMs) {
 }
 
 // ============== DS18B20 MULTI-SENSOR ==============
+// v1.23: herscan op adres. Een sensor die al bekend was, houdt zijn nummer (en dus zijn naam en rollen);
+// nieuwe sensoren komen achteraan met een standaardnaam; een bekende sensor die nu niet antwoordt, blijft staan
+// (status "geen antwoord", knop vergeten in /settings). Vroeger werd alles hernummerd in de volgorde van de bus,
+// waardoor namen en rollen bij een andere sensor terechtkwamen (Sjalay 11/12).
 void scanDS18B20() {
   Serial.println("DS18B20: scanning 1-Wire bus...");
-  ds_count = 0;
-  for (int i = 0; i < DS_MAX_SENSORS; i++) temp_ds_arr[i] = 0.0;
-
+  OneWireNg::Id found[DS_MAX_SENSORS + 4];
+  int nfound = 0;
   OneWireNg::Id id;
   ow.searchReset();
-  while (ds_count < DS_MAX_SENSORS) {
+  while (nfound < DS_MAX_SENSORS + 4) {
     if (ow.search(id) != OneWireNg::EC_SUCCESS) break;
     if (id[0] != 0x28) continue;
-    memcpy(ds_addrs[ds_count], id, 8);
-    Serial.printf("  Sensor %d: ", ds_count + 1);
-    for (int j = 0; j < 8; j++) Serial.printf("%02X ", id[j]);
+    memcpy(found[nfound], id, 8);
+    Serial.printf("  Gevonden: ");
+    for (int j = 0; j < 8; j++) Serial.printf("%02X", id[j]);
     Serial.println();
-    ds_count++;
+    nfound++;
   }
-  Serial.printf("DS18B20: %d sensor(s) gevonden\n", ds_count);
-  if (ds_count == 0) Serial.println("DS18B20: geen sensoren op de bus (RoomSense niet aangesloten?)");
 
   preferences.begin("sjalay-cfg", false);
-  preferences.putInt("ds_count", ds_count);
-  for (int i = 0; i < ds_count; i++) {
+  int old = constrain(preferences.getInt("ds_count", 0), 0, DS_MAX_SENSORS);
+  bool seen[DS_MAX_SENSORS + 4] = {false};
+  ds_count = 0;
+  // 1. bekende sensoren behouden hun nummer
+  for (int i = 0; i < old; i++) {
+    char akey[16]; snprintf(akey, sizeof(akey), "ds_addr_%d", i);
+    if (preferences.getBytesLength(akey) != 8) break;     // reeks onderbroken: rest als nieuw behandelen
+    preferences.getBytes(akey, ds_addrs[i], 8);
+    bool present = false;
+    for (int f = 0; f < nfound; f++) if (!seen[f] && memcmp(found[f], ds_addrs[i], 8) == 0) { seen[f] = true; present = true; break; }
+    char nkey[16]; snprintf(nkey, sizeof(nkey), "ds_nick_%d", i);
+    char defnick[48]; snprintf(defnick, sizeof(defnick), "%s DS %d", room_id, i + 1);
+    String nick = preferences.getString(nkey, defnick);
+    strlcpy(ds_nicknames[i], nick.c_str(), sizeof(ds_nicknames[i]));
+    temp_ds_arr[i] = 0.0f;
+    ds_fail_streak[i] = present ? 0 : DS_FAIL_THRESHOLD;   // ontbreekt: meteen "geen antwoord"
+    if (!present) Serial.printf("  Sensor %d (%s) niet gevonden: blijft staan\n", i + 1, ds_nicknames[i]);
+    ds_count++;
+  }
+  // 2. nieuwe sensoren achteraan, met standaardnaam
+  for (int f = 0; f < nfound && ds_count < DS_MAX_SENSORS; f++) {
+    if (seen[f]) continue;
+    int i = ds_count;
+    memcpy(ds_addrs[i], found[f], 8);
     char akey[16]; snprintf(akey, sizeof(akey), "ds_addr_%d", i);
     preferences.putBytes(akey, ds_addrs[i], 8);
     char nkey[16]; snprintf(nkey, sizeof(nkey), "ds_nick_%d", i);
-    String existing = preferences.getString(nkey, "");
-    if (existing.isEmpty()) {
-      char defnick[48]; snprintf(defnick, sizeof(defnick), "%s DS %d", room_id, i + 1);
-      preferences.putString(nkey, defnick);
-      strlcpy(ds_nicknames[i], defnick, sizeof(ds_nicknames[i]));
-    } else {
-      strlcpy(ds_nicknames[i], existing.c_str(), sizeof(ds_nicknames[i]));
-    }
+    char defnick[48]; snprintf(defnick, sizeof(defnick), "%s DS %d", room_id, i + 1);
+    preferences.putString(nkey, defnick);                 // nooit de naam van een vroegere sensor overnemen
+    strlcpy(ds_nicknames[i], defnick, sizeof(ds_nicknames[i]));
+    temp_ds_arr[i] = 0.0f;
+    ds_fail_streak[i] = 0;
+    Serial.printf("  Nieuwe sensor -> nummer %d\n", i + 1);
+    ds_count++;
   }
+  Serial.printf("DS18B20: %d op de bus, %d geregistreerd\n", nfound, ds_count);
+  if (nfound == 0) Serial.println("DS18B20: geen sensoren op de bus (RoomSense niet aangesloten?)");
+  preferences.putInt("ds_count", ds_count);
   ds_primary = constrain(preferences.getInt("ds_primary", 0), 0, max(ds_count - 1, 0));
   preferences.putInt("ds_primary", ds_primary);
-  ds_boiler = preferences.getInt("ds_boiler", -1);
-  if (ds_boiler >= ds_count) ds_boiler = -1;  // ongeldig geworden na herscan (minder sensoren) -> resetten
+  ds_boiler = preferences.getInt("ds_boiler", -1);  if (ds_boiler >= ds_count) ds_boiler = -1;
   preferences.putInt("ds_boiler", ds_boiler);
-  ds_cellar = preferences.getInt("ds_cellar", -1);
-  if (ds_cellar >= ds_count) ds_cellar = -1;
+  ds_cellar = preferences.getInt("ds_cellar", -1);  if (ds_cellar >= ds_count) ds_cellar = -1;
   preferences.putInt("ds_cellar", ds_cellar);
-  ds_pump = preferences.getInt("ds_pump", -1);
-  if (ds_pump >= ds_count) ds_pump = -1;
+  ds_pump = preferences.getInt("ds_pump", -1);      if (ds_pump >= ds_count) ds_pump = -1;
   preferences.putInt("ds_pump", ds_pump);
-  ds_return = preferences.getInt("ds_return", -1);
-  if (ds_return >= ds_count) ds_return = -1;
+  ds_return = preferences.getInt("ds_return", -1);  if (ds_return >= ds_count) ds_return = -1;
   preferences.putInt("ds_return", ds_return);
-  for (int i = 0; i < DS_MAX_SENSORS; i++) ds_fail_streak[i] = 0;
   preferences.end();
+}
+
+// v1.23: één sensor vergeten (enkel als hij niet antwoordt en geen kamersensor is). De nummers erboven schuiven
+// één plaats op, samen met hun naam, adres en rollen.
+bool dsForget(int n) {
+  if (n < 0 || n >= ds_count || n == ds_primary) return false;
+  preferences.begin("sjalay-cfg", false);
+  for (int i = n; i < ds_count - 1; i++) {
+    memcpy(ds_addrs[i], ds_addrs[i + 1], 8);
+    strlcpy(ds_nicknames[i], ds_nicknames[i + 1], sizeof(ds_nicknames[i]));
+    temp_ds_arr[i] = temp_ds_arr[i + 1];
+    ds_fail_streak[i] = ds_fail_streak[i + 1];
+    char akey[16]; snprintf(akey, sizeof(akey), "ds_addr_%d", i);
+    char nkey[16]; snprintf(nkey, sizeof(nkey), "ds_nick_%d", i);
+    preferences.putBytes(akey, ds_addrs[i], 8);
+    preferences.putString(nkey, ds_nicknames[i]);
+  }
+  ds_count--;
+  char akey[16]; snprintf(akey, sizeof(akey), "ds_addr_%d", ds_count);
+  char nkey[16]; snprintf(nkey, sizeof(nkey), "ds_nick_%d", ds_count);
+  preferences.remove(akey);
+  preferences.remove(nkey);
+  int *roles[5] = {&ds_primary, &ds_boiler, &ds_cellar, &ds_pump, &ds_return};
+  for (int r = 0; r < 5; r++) {
+    if (*roles[r] == n) *roles[r] = -1;
+    else if (*roles[r] > n) (*roles[r])--;
+  }
+  if (ds_primary < 0) ds_primary = 0;
+  preferences.putInt("ds_count", ds_count);
+  preferences.putInt("ds_primary", ds_primary);
+  preferences.putInt("ds_boiler", ds_boiler);
+  preferences.putInt("ds_cellar", ds_cellar);
+  preferences.putInt("ds_pump", ds_pump);
+  preferences.putInt("ds_return", ds_return);
+  preferences.end();
+  return true;
 }
 
 void loadDS18B20fromNVS() {
@@ -694,9 +753,11 @@ void readDS18B20temps() {
     uint8_t data[9];
     for (int j = 0; j < 9; j++) data[j] = ow.touchByte(0xFF);
 
+    bool allFF = true;                    // v1.23: niemand antwoordt -> alles 0xFF (zou als -0,06 °C kunnen lukken)
+    for (int j = 0; j < 9; j++) if (data[j] != 0xFF) { allFF = false; break; }
     uint8_t crc = OneWireNg::crc8(data, 8);
-    if (crc != data[8]) {
-      Serial.printf("[DS18B20] CRC fout sensor %d — waarde genegeerd\n", i);
+    if (allFF || crc != data[8]) {
+      Serial.printf("[DS18B20] %s sensor %d — waarde genegeerd\n", allFF ? "geen antwoord" : "CRC fout", i);
       if (ds_fail_streak[i] < 255) ds_fail_streak[i]++;
       ds_fail_total++;
       continue;
@@ -1463,12 +1524,31 @@ int cfgFindLabel(const char *key) {
   return -1;
 }
 
+// v1.23: 16 hex-tekens -> 8 bytes
+bool hexToAddr(const String &h, uint8_t *out) {
+  if (h.length() != 16) return false;
+  for (int j = 0; j < 8; j++) {
+    char b[3] = {h[2 * j], h[2 * j + 1], 0};
+    char *e; long v = strtol(b, &e, 16);
+    if (*e) return false;
+    out[j] = (uint8_t)v;
+  }
+  return true;
+}
+
 // v1.17: POST /config_restore, veld "cfg" = regels "sleutel<TAB>waarde" (de browser zet het JSON-bestand om).
+// v1.23: DS18B20-namen en -rollen gaan via het adres naar de juiste sensor van deze controller.
 void handleConfigRestore(AsyncWebServerRequest *request) {
   if (!request->hasParam("cfg", true)) { request->send(400, "text/plain", "Geen gegevens ontvangen."); return; }
   String cfg = request->getParam("cfg", true)->value();
   int ok = 0, skipped = 0;
   String skip;
+  // v1.23: DS-gegevens uit het bestand eerst verzamelen, daarna via het adres koppelen
+  const int FMAX = 16;
+  uint8_t f_addr[FMAX][8]; bool f_has[FMAX] = {false};
+  String f_nick[FMAX];
+  const char* rkeys[5] = {"ds_primary", "ds_boiler", "ds_cellar", "ds_pump", "ds_return"};
+  int f_role[5]; bool f_role_has[5] = {false};
   preferences.begin("sjalay-cfg", false);
   int pos = 0;
   while (pos < (int)cfg.length()) {
@@ -1480,6 +1560,16 @@ void handleConfigRestore(AsyncWebServerRequest *request) {
     int tab = line.indexOf('\t');
     if (tab <= 0) continue;
     String key = line.substring(0, tab), val = line.substring(tab + 1);
+    if (key.startsWith("ds_addr_") || key.startsWith("ds_nick_")) {
+      int k = key.substring(8).toInt();
+      if (k >= 0 && k < FMAX) {
+        if (key[3] == 'a') f_has[k] = hexToAddr(val, f_addr[k]);
+        else f_nick[k] = val;
+      }
+      continue;
+    }
+    { int r = -1; for (int q = 0; q < 5; q++) if (key == rkeys[q]) r = q;
+      if (r >= 0) { f_role[r] = val.toInt(); f_role_has[r] = true; continue; } }
     int t = (key.length() <= 15) ? cfgFindLabel(key.c_str()) : -1;
     char rt = (t >= 0) ? CFG_LABELS[t].rt : '-';
     if (rt == '-' || val == "***") { skipped++; if (skip.length() < 300) { skip += skip.length() ? ", " : ""; skip += key; } continue; }
@@ -1492,11 +1582,30 @@ void handleConfigRestore(AsyncWebServerRequest *request) {
     }
     ok++;
   }
+  // v1.23: DS-koppeling. Bestandsnummer k -> nummer j van de sensor met hetzelfde adres op deze controller.
+  int map[FMAX]; int matched = 0; bool anyAddr = false;
+  for (int k = 0; k < FMAX; k++) {
+    map[k] = -1;
+    if (f_has[k]) { anyAddr = true; for (int j = 0; j < ds_count; j++) if (!memcmp(f_addr[k], ds_addrs[j], 8)) { map[k] = j; matched++; break; } }
+  }
+  if (!anyAddr) for (int k = 0; k < FMAX; k++) map[k] = (k < ds_count) ? k : -1;   // oud bestand: op nummer
+  int dsn = 0;
+  for (int k = 0; k < FMAX; k++) if (map[k] >= 0 && f_nick[k].length()) {
+    char nkey[16]; snprintf(nkey, sizeof(nkey), "ds_nick_%d", map[k]);
+    preferences.putString(nkey, f_nick[k]); dsn++;
+  }
+  for (int r = 0; r < 5; r++) if (f_role_has[r]) {
+    int k = f_role[r];
+    int j = (k >= 0 && k < FMAX) ? map[k] : -1;
+    if (r == 0 && j < 0) continue;                         // kamersensor onbekend: huidige keuze houden
+    preferences.putInt(rkeys[r], j); dsn++;
+  }
+  ok += dsn;
   preferences.end();
-  Serial.printf("[CONFIG] %d instellingen teruggezet, %d overgeslagen\n", ok, skipped);
+  Serial.printf("[CONFIG] %d instellingen teruggezet (DS: %d sensoren herkend op adres), %d overgeslagen\n", ok, matched, skipped);
   char msg[480];
-  snprintf(msg, sizeof(msg), "%d instellingen teruggezet. Niet teruggezet (%d): %s. De controller herstart nu.",
-           ok, skipped, skip.length() ? skip.c_str() : "-");
+  snprintf(msg, sizeof(msg), "%d instellingen teruggezet (DS18B20: %d sensoren herkend op adres). Niet teruggezet (%d): %s. De controller herstart nu.",
+           ok, matched, skipped, skip.length() ? skip.c_str() : "-");
   request->send(200, "text/plain", msg);
   if (ok > 0) ota_restart_at = millis() + 3000UL;   // herstart vanuit loop(), zoals na een OTA
 }
@@ -3070,11 +3179,24 @@ void handleSettings(AsyncWebServerRequest *request) {
   p->print("</table>");
 
   p->print("<div class=\"group-title\">Sensoren (DS18B20)</div><table>");
-  p->printf("<tr><td class=\"label\">DS18B20 gevonden</td><td class=\"control\">%d</td></tr>", ds_count);
+  p->printf("<tr><td class=\"label\">DS18B20 geregistreerd</td><td class=\"control\">%d</td></tr>", ds_count);
+  // v1.23: per sensor adres (zoals in het configbestand), temperatuur en status. Naam en rollen horen bij het adres.
   for (int i = 0; i < ds_count; i++) {
-    p->printf("<tr><td class=\"label\">Naam (%.1f &deg;C)</td><td class=\"control\"><input type=\"text\" name=\"dsnick%d\" value=\"%s\" maxlength=\"47\"></td></tr>",
-      temp_ds_arr[i], i, ds_nicknames[i]);
+    char hex[17];
+    for (int j = 0; j < 8; j++) snprintf(hex + 2 * j, 3, "%02X", ds_addrs[i][j]);
+    bool dead = ds_fail_streak[i] >= DS_FAIL_THRESHOLD;
+    p->printf("<tr><td class=\"label\">Sensor %d<br><span style=\"font-size:11px;color:#888;font-family:monospace;\">%s</span><br>"
+      "<span style=\"font-size:12px;color:%s;\">%s</span></td>"
+      "<td class=\"control\"><input type=\"text\" name=\"dsnick%d\" value=\"%s\" maxlength=\"47\">",
+      i + 1, hex, dead ? "#c00" : "#080", dead ? "geen antwoord" : "", i, ds_nicknames[i]);
+    if (!dead) p->printf("<div style=\"font-size:12px;color:#555;\">%.1f &deg;C</div>", temp_ds_arr[i]);
+    else if (i != ds_primary)
+      p->printf("<div style=\"font-size:12px;\"><a href=\"/ds_forget?i=%d\" onclick=\"return confirm('Sensor %d vergeten? De nummers erboven schuiven op, namen en rollen gaan mee.')\">vergeten</a></div>", i, i + 1);
+    else p->print("<div style=\"font-size:12px;color:#c00;\">kamersensor: kies eerst een andere om te vergeten</div>");
+    p->print("</td></tr>");
   }
+  p->print("<tr><td colspan=\"2\" style=\"font-size:12px;color:#777;\">Welke is welke? Warm één sensor in je hand op en kijk welke temperatuur stijgt "
+    "(pagina herladen), of vergelijk het adres met het configbestand.</td></tr>");
   if (ds_count > 0) {
     p->print("<tr><td class=\"label\">Primaire sensor (kamer)</td><td class=\"control\"><select name=\"dsprimary\">");
     for (int i = 0; i < ds_count; i++) {
@@ -3102,7 +3224,8 @@ void handleSettings(AsyncWebServerRequest *request) {
   }
   p->print("</table>"
     "<a class=\"btn\" href=\"/rescan_ds\">Herscan DS18B20-bus</a>"
-    "<p style=\"font-size:12px;color:#777;\">Herscan navigeert direct weg — sla eerst eventuele wijzigingen hierboven op.</p>"
+    "<p style=\"font-size:12px;color:#777;\">Herscan navigeert direct weg — sla eerst eventuele wijzigingen hierboven op. "
+    "Bekende sensoren houden hun nummer, naam en rol; nieuwe komen achteraan.</p>"
     "<button type=\"submit\">Opslaan &amp; herstart</button>"
     "</form>");
 
@@ -3114,7 +3237,7 @@ void handleSettings(AsyncWebServerRequest *request) {
     "<a class=\"btn\" id=\"cfgdl\" href=\"/config.json?dl=1\">Downloaden</a>"
     // v1.17: terugzetten. De browser leest het bestand, toont een voorbeeld en stuurt "sleutel<TAB>waarde"-regels.
     "<p style=\"font-size:13px;color:#555;margin-top:14px;\"><b>Terugzetten</b> (bv. op een nieuwe controller): kies een configbestand, "
-    "controleer het voorbeeld en bevestig. Wachtwoorden, Wi-Fi-naam en DS18B20-adressen worden niet overschreven. Daarna herstart de controller.</p>"
+    "controleer het voorbeeld en bevestig. Wachtwoorden en Wi-Fi-naam worden niet overschreven; DS18B20-namen en -rollen gaan via hun adres naar de juiste sensor. Daarna herstart de controller.</p>"
     "<input type=\"file\" id=\"cfgfile\" accept=\".json,application/json\">"
     "<div id=\"cfgprev\" style=\"font-size:12px;margin-top:8px;\"></div>"
     "<script>(function(){var f=document.getElementById('cfgfile'),pv=document.getElementById('cfgprev'),lines='';"
@@ -3330,6 +3453,16 @@ void handleFactoryReset(AsyncWebServerRequest *request) {
 
 void handleRescanDS(AsyncWebServerRequest *request) {
   scanDS18B20();
+  request->redirect("/settings");
+}
+
+// v1.23: /ds_forget?i=n (admin)
+void handleDsForget(AsyncWebServerRequest *request) {
+  int n = request->hasParam("i") ? request->getParam("i")->value().toInt() : -1;
+  if (n < 0 || n >= ds_count || ds_fail_streak[n] < DS_FAIL_THRESHOLD || !dsForget(n)) {
+    request->send(400, "text/plain", "Niet vergeten: enkel een sensor die niet antwoordt en geen kamersensor is.");
+    return;
+  }
   request->redirect("/settings");
 }
 
@@ -3845,6 +3978,7 @@ void setup() {
   server.on("/clear_crash_log", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleClearCrashLog(r); });
   server.on("/dht_reset", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleDhtReset(r); });
   server.on("/rescan_ds", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleRescanDS(r); });
+  server.on("/ds_forget", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleDsForget(r); });   // v1.23
   server.on("/toggle_heating_auto", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleHeatingAuto(r); });
   server.on("/toggle_relay_manual", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_ADMIN)) handleToggleRelayManual(r); });
   server.on("/set_setpoint", HTTP_GET, [](AsyncWebServerRequest *r) { if (authAllowed(r, ACC_USER)) handleSetSetpoint(r); });
