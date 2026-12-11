@@ -12,7 +12,7 @@
     "mdns_name": { "label": "mDNS-naam", "value": "sjalay" },
     "f_heat": { "label": "Verwarming aanwezig (1 = ja)", "value": 1 },
     "f_sww": { "label": "SWW-boiler aanwezig (1 = ja)", "value": 1 },
-    "dew_margin": { "label": "Dauwpuntmarge (graden C)", "value": 0.00 },
+    "dew_margin": { "label": "Dauwpuntmarge (graden C)", "value": 1.00 },
     "dew_en": { "label": "Dauwpuntbeveiliging (1 = aan)", "value": 1 },
     "hyst_cv": { "label": "Hysterese verwarming (graden C)", "value": 1.00 },
     "hyst_sww": { "label": "Hysterese SWW (graden C)", "value": 2.00 },
