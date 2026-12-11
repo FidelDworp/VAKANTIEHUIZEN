@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.21 — 6 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.22 — 11 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,10 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.21: verbruik lampen via de Shelly-stopcontacten (Gen2/Gen3: /rpc/Switch.GetStatus, Gen1:
+// Huidige versie v1.22: /json in de nieuwe groepsvolgorde van de Sheet (Apps Script v1.9): verwarming living,
+//   kamers en klimaat, SWW, energie, verlichting, P1-details, diagnose. Sleutels ongewijzigd; "x" (DS count) weg.
+//   DS-rollen hernoemd: ketelpomp -> CV-aanvoer, retour -> SWW-aanvoer (NVS-sleutels ds_pump/ds_return blijven).
+// v1.21: verbruik lampen via de Shelly-stopcontacten (Gen2/Gen3: /rpc/Switch.GetStatus, Gen1:
 //   /meter/0): elke minuut vermogen (W) en Wh-teller per Shelly; de controller telt de TOENAMES op per lamp
 //   (een Shelly-teller die na een stroomonderbreking op 0 springt, kost dus niets), NVS om het kwartier
 //   en vóór een herstart, knop "op 0". /advanced blok "Verbruik lampen"; /json "pw" (W) en "kwh".
@@ -102,8 +105,8 @@ const CfgLabel CFG_LABELS[] = {
   {"ds_primary",    "Primaire sensor (kamer), nummer", 's', 'i'},
   {"ds_boiler",     "Boilersensor, nummer (-1 = geen)", 's', 'i'},
   {"ds_cellar",     "Keldersensor, nummer (-1 = geen)", 's', 'i'},
-  {"ds_pump",       "Ketelpompsensor, nummer (-1 = geen)", 's', 'i'},
-  {"ds_return",     "Retoursensor, nummer (-1 = geen)", 's', 'i'},
+  {"ds_pump",       "CV-aanvoersensor, nummer (-1 = geen)", 's', 'i'},
+  {"ds_return",     "SWW-aanvoersensor, nummer (-1 = geen)", 's', 'i'},
   {"heat_sp",       "Bediening: kamer-setpoint (graden C)", 's', 'i'},
   {"heat_auto",     "Bediening: verwarming automatisch (1 = ja)", 's', 'b'},
   {"relay_man",     "Bediening: relais 1 handmatig aan", 's', 'b'},
@@ -141,7 +144,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.21"
+#define VH_VERSION "1.22"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -192,8 +195,8 @@ char ds_nicknames[DS_MAX_SENSORS][48];
 int ds_primary = 0;
 int ds_boiler = -1;                          // index van de boilersensor, -1 = geen toegewezen
 int ds_cellar = -1;                          // v1.4: kelder (enkel monitoring/logging)
-int ds_pump   = -1;                          // v1.4: ketelpomp / aanvoer (enkel monitoring/logging)
-int ds_return = -1;                          // v1.4: retour (enkel monitoring/logging)
+int ds_pump   = -1;                          // v1.4: CV-aanvoer (na de ketelpomp, naar de radiatoren; enkel loggen)
+int ds_return = -1;                          // v1.4: SWW-aanvoer (naar de boiler; v1.22, vroeger "retour"; enkel loggen)
 uint32_t ds_fail_total = 0;                  // v1.4: totaal aantal mislukte DS18B20-lezingen sinds boot
 bool ds_valid_this_read[DS_MAX_SENSORS];     // laatste-lezing geldig? (voor UI/json)
 int ds_fail_streak[DS_MAX_SENSORS] = {0};    // opeenvolgende mislukte lezingen per sensor
@@ -1308,8 +1311,8 @@ const char* dsRoleLabel(int i) {
   if (i == ds_primary) return " (kamer)";
   if (i == ds_boiler)  return " (boiler)";
   if (i == ds_cellar)  return " (kelder)";
-  if (i == ds_pump)    return " (ketelpomp)";
-  if (i == ds_return)  return " (retour)";
+  if (i == ds_pump)    return " (CV-aanvoer)";
+  if (i == ds_return)  return " (SWW-aanvoer)";
   return "";
 }
 
@@ -2010,27 +2013,32 @@ static void jAdd(String &o, const char *key, float v, uint8_t dec) {
   char b[24]; snprintf(b, sizeof(b), "%.*f", dec, v); o += b;
 }
 
-// v1.18h: in twee delen voor de groepsvolgorde: elektriciteit (pa..pr, pu) en gas/water (ps, pt, wa)
-String p1JsonPart() {
+// v1.22: in twee delen voor de groepsvolgorde van de Sheet: energie (essentie) en P1-details
+// Energie: vermogen, kwartier, maandpiek, afname/injectie dag-nacht, gas (water wb/wc volgt later)
+String p1JsonMain() {
   String o;
-  o.reserve(380);
+  o.reserve(200);
+  jAdd(o, "pb", p1.w, 0);    jAdd(o, "pk", p1.avg, 0);  jAdd(o, "pl", p1.peak, 0);
+  jAdd(o, "pf", p1.it1, 3);  jAdd(o, "pg", p1.it2, 3);  jAdd(o, "ph", p1.et1, 3); jAdd(o, "pi", p1.et2, 3);
+  jAdd(o, "ps", p1.gas, 3);
+  return o;
+}
+// P1-details: status, tarief, fasen, spanning, stroom, stroomuitval, gas tijd, water status, dongle Wi-Fi
+String p1JsonDetail() {
+  String o;
+  o.reserve(260);
   uint8_t st = p1_status;
   if (st == 0 && !p1Fresh()) st = 1;                      // te lang geen geslaagde lezing
   o += ",\"pa\":"; o += st;
-  jAdd(o, "pb", p1.w, 0);   jAdd(o, "pc", p1.w1, 0); jAdd(o, "pd", p1.w2, 0); jAdd(o, "pe", p1.w3, 0);
-  jAdd(o, "pf", p1.it1, 3); jAdd(o, "pg", p1.it2, 3); jAdd(o, "ph", p1.et1, 3); jAdd(o, "pi", p1.et2, 3);
-  jAdd(o, "pj", p1.tariff, 0); jAdd(o, "pk", p1.avg, 0); jAdd(o, "pl", p1.peak, 0);
+  jAdd(o, "pj", p1.tariff, 0);
+  jAdd(o, "pc", p1.w1, 0);  jAdd(o, "pd", p1.w2, 0);  jAdd(o, "pe", p1.w3, 0);
   jAdd(o, "pm", p1.u1, 1);  jAdd(o, "pn", p1.u2, 1);  jAdd(o, "po", p1.u3, 1);
   jAdd(o, "pp", p1.i1, 2);  jAdd(o, "pq", p1.i2, 2);  jAdd(o, "pr", p1.i3, 2);
   jAdd(o, "pu", p1.pfail, 0);
-  return o;
-}
-String p1GasWaterJsonPart() {   // v1.18h
-  String o;
-  jAdd(o, "ps", p1.gas, 3);
   o += ",\"pt\":";
   if (p1Fresh() && p1.gas_ts[0]) { o += "\""; o += p1.gas_ts; o += "\""; } else o += "null";
   o += ",\"wa\":2";                                     // watermeter: nog niet ingesteld
+  jAdd(o, "pv", p1.wifi, 0);
   return o;
 }
 
@@ -2057,36 +2065,33 @@ String getJSON() {
     if (plxFresh() && !isnan(plx_t)) snprintf(d_s, sizeof(d_s), "%.1f", plx_t);
     else strlcpy(d_s, "null", sizeof(d_s));
   } else snprintf(d_s, sizeof(d_s), "%.1f", room_temp);
-  // v1.18h: opbouw per groep, in dezelfde volgorde als de Sheet (Apps Script v1.5). Sleutels ongewijzigd.
+  // v1.22: opbouw per groep, in dezelfde volgorde als de Sheet (Apps Script v1.9). Sleutels ongewijzigd.
   char dsk_s[12];
   dsRoleJson(dsk_s, sizeof(dsk_s), ds_primary);
   char b[128];
   String out;
   out.reserve(1100);
-  // 1. identiteit
-  snprintf(b, sizeof(b), "{\"room\":\"%s\",\"a\":%lu", room_id, upt); out += b;
-  // 2. temperaturen: kamer (regeling), DS kamer (enkel met Proliphix), DHT22, kelder, boiler, ketelpomp, retour
+  // 1. basis
+  snprintf(b, sizeof(b), "{\"room\":\"%s\"", room_id); out += b;
+  // 2. verwarming living: kamer, kamer DS (enkel met Proliphix), set, HEAT, CV-aanvoer, branduren, dew alert
   out += ",\"d\":"; out += d_s;
   if (plxActive()) { out += ",\"dsk\":"; out += dsk_s; }
-  snprintf(b, sizeof(b), ",\"e\":%s,\"E\":%s,\"k\":%.1f,\"F\":%s,\"G\":%s", e_s, E_s, temp_boiler, F_s, G_s); out += b;
-  // 3. vocht en lucht
-  snprintf(b, sizeof(b), ",\"f\":%s,\"g\":%.1f,\"h\":%d", f_s, dew, dew_alert ? 1 : 0); out += b;
-  // 4. verwarming (+ Proliphix)
-  snprintf(b, sizeof(b), ",\"J\":%d,\"b\":%d,\"c\":%d,\"y\":%.1f",
-    feat_heat ? 1 : 0, heating_on ? 1 : 0, heating_setpoint, effective_setpoint); out += b;
+  snprintf(b, sizeof(b), ",\"y\":%.1f,\"c\":%d,\"b\":%d,\"F\":%s",
+    effective_setpoint, heating_setpoint, heating_on ? 1 : 0, F_s); out += b;
   // v1.19: branduren (min): met Proliphix zijn teller, anders de eigen teller (relais 1 of 2)
   out += ",\"bu\":";
   if (plxActive()) { if (plx_det_at && plx_usage >= 0) out += plx_usage; else out += "null"; }
   else if (feat_heat || feat_sww) out += (unsigned long)(burn_sec / 60UL);
   else out += "null";
+  snprintf(b, sizeof(b), ",\"h\":%d", dew_alert ? 1 : 0); out += b;
   out += plxJsonPart();
-  // 5. sanitair warm water
-  snprintf(b, sizeof(b), ",\"K\":%d,\"i\":%d,\"j\":%d", feat_sww ? 1 : 0, sww_on ? 1 : 0, boiler_setpoint); out += b;
-  // 6. licht en beweging
-  snprintf(b, sizeof(b), ",\"l\":%d,\"m\":%d,\"t\":%d", light_ldr, nacht ? 1 : 0, mov1_triggers); out += b;
-  // 7. verlichting
-  snprintf(b, sizeof(b), ",\"n\":%d,\"o\":%d,\"p\":%d,\"q\":%d,\"r\":\"%s\",\"s\":%d",
-    bed ? 1 : 0, (int)neo_r, (int)neo_g, (int)neo_b, pixAan, pixel0_mode); out += b;
+  // 3. andere temperaturen en klimaat: kelder, DHT22, vocht, dauwpunt
+  snprintf(b, sizeof(b), ",\"E\":%s,\"e\":%s,\"f\":%s,\"g\":%.1f", E_s, e_s, f_s, dew); out += b;
+  // 4. sanitair warm water: boiler, SWW set, SWW pomp, SWW-aanvoer
+  snprintf(b, sizeof(b), ",\"k\":%.1f,\"j\":%d,\"i\":%d,\"G\":%s", temp_boiler, boiler_setpoint, sww_on ? 1 : 0, G_s); out += b;
+  // 5. energie (P1)
+  out += p1JsonMain();
+  // 6. verlichting en aanwezigheid
   if (lampAnyShelly()) {   // v1.21: verbruik lampen (Shelly's)
     float pw = 0, wh = 0; bool any = false;
     for (int i = 0; i < pixels_num; i++) { float w = lampW(i); if (!isnan(w)) { pw += w; any = true; } wh += lamp_wh[i]; }
@@ -2094,16 +2099,17 @@ String getJSON() {
     else     snprintf(b, sizeof(b), ",\"pw\":null,\"kwh\":%.3f", wh / 1000.0f);
     out += b;
   }
-  // 8. elektriciteit (P1)
-  out += p1JsonPart();
-  // 9. gas en water
-  out += p1GasWaterJsonPart();
-  // 10. diagnose
-  { String pv; jAdd(pv, "pv", p1.wifi, 0); out += pv; }
+  snprintf(b, sizeof(b), ",\"l\":%d,\"m\":%d,\"t\":%d,\"n\":%d,\"s\":%d,\"r\":\"%s\"",
+    light_ldr, nacht ? 1 : 0, mov1_triggers, bed ? 1 : 0, pixel0_mode, pixAan); out += b;
+  snprintf(b, sizeof(b), ",\"o\":%d,\"p\":%d,\"q\":%d", (int)neo_r, (int)neo_g, (int)neo_b); out += b;
+  // 7. P1-details
+  out += p1JsonDetail();
+  // 8. diagnose (zonder "x" sinds v1.22)
+  snprintf(b, sizeof(b), ",\"a\":%lu,\"J\":%d,\"K\":%d", upt, feat_heat ? 1 : 0, feat_sww ? 1 : 0); out += b;
   snprintf(b, sizeof(b), ",\"u\":%d,\"v\":%u,\"w\":%u,\"z\":\"%s\"",
     ap_mode_active ? 0 : WiFi.RSSI(), (unsigned)(ESP.getFreeHeap()/1024), (unsigned)(ESP.getMaxAllocHeap()/1024), reset_reason_txt); out += b;
-  snprintf(b, sizeof(b), ",\"A\":%u,\"D\":%u,\"x\":%d,\"B\":%u,\"C\":%u}",
-    (unsigned)boot_count, (unsigned)sheets_fail_total, ds_count, (unsigned)dht_fail_streak, (unsigned)dht_fail_total); out += b;
+  snprintf(b, sizeof(b), ",\"A\":%u,\"D\":%u,\"B\":%u,\"C\":%u}",
+    (unsigned)boot_count, (unsigned)sheets_fail_total, (unsigned)dht_fail_streak, (unsigned)dht_fail_total); out += b;
   return out;
 }
 
@@ -2935,7 +2941,6 @@ void handleStatus(AsyncWebServerRequest *request) {
         "if(g('v-plxt'))g('v-plxt').innerHTML=(data.plx_t==null)?'n.v.t.':data.plx_t.toFixed(1)+' &deg;C';"
         "if(g('v-dhts')){g('v-dhts').textContent=(data.B===0)?'OK':'UIT: '+data.B+' fouten op rij';g('v-dhts').style.color=(data.B===0)?'#2a9d2a':'#c00';}"
         "if(g('v-dp'))g('v-dp').innerHTML=(data.f==null)?'n.v.t.':data.g.toFixed(1)+' &deg;C';"
-        "if(g('v-dsc'))g('v-dsc').textContent=data.x+(data.x===0?' (RoomSense niet aangesloten?)':'');"
         "if(g('v-rt'))g('v-rt').innerHTML='<b>'+((data.d==null)?'n.v.t.':data.d.toFixed(1)+' &deg;C')+'</b>';"
         "if(g('v-plx')&&data.plx_tx)g('v-plx').textContent=data.plx_tx;"
         "if(g('v-bsp'))g('v-bsp').textContent=data.j+' \u00b0C';"
@@ -3083,7 +3088,7 @@ void handleSettings(AsyncWebServerRequest *request) {
     }
     p->print("</select></td></tr>");
     // v1.4: extra rollen, enkel monitoring/logging (sturen niets)
-    const char* rlabel[3] = {"Kelder", "Ketelpomp (aanvoer)", "Retour"};
+    const char* rlabel[3] = {"Kelder", "CV-aanvoer", "SWW-aanvoer"};   // v1.22
     const char* rname[3]  = {"dscellar", "dspump", "dsreturn"};
     int rcur[3] = {ds_cellar, ds_pump, ds_return};
     for (int r = 0; r < 3; r++) {

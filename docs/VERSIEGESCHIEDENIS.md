@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.22 (11dec26) — `/json` in de nieuwe Sheet-volgorde, DS-rollen hernoemd
+- `/json` per groep in de volgorde van Apps Script v1.9, **essentie eerst**: basis (`room`) · verwarming living (`d`, `dsk`, `y`, `c`, `b`, `F`, `bu`, `h`, Proliphix) · andere temperaturen en klimaat (`E`, `e`, `f`, `g`) · SWW (`k`, `j`, `i`, `G`) · energie (`pb`, `pk`, `pl`, `pf`–`pi`, `ps`) · verlichting en aanwezigheid (`pw`, `kwh`, `l`, `m`, `t`, `n`, `s`, `r`, `o`–`q`) · P1-details (`pa`, `pj`, `pc`–`pe`, `pm`–`pr`, `pu`, `pt`, `wa`, `pv`) · diagnose (`a`, `J`, `K`, `u`, `v`, `w`, `z`, `A`, `D`, `B`, `C`). **Sleutels ongewijzigd.**
+- **`x` (aantal DS18B20's) weg:** dat getal komt uit de laatste scan en verandert nooit tijdens het loggen. `/advanced` toont het nog bij het laden van de pagina.
+- DS-rollen hernoemd in `/settings`, `/advanced` en de config-export: **ketelpomp → CV-aanvoer** (naar de radiatoren), **retour → SWW-aanvoer** (naar de boiler). NVS-sleutels `ds_pump` / `ds_return` en json-sleutels `F` / `G` blijven.
+
 ### v1.21 (6dec26) — verbruik lampen via de Shelly's
 - Elke Shelly die aan een pixel gekoppeld is, wordt **één keer per minuut** uitgelezen (telkens één Shelly per keer, 1 s ertussen): Gen2/Gen3 `/rpc/Switch.GetStatus?id=0` → `apower` (W) en `aenergy.total` (Wh); Gen1 `/meter/0` → `power` en `total` (watt-minuten). Sjalay: 4 × Shelly Plug S Gen3.
 - **Eigen teller per lamp** = som van de **toenames** van de Shelly-teller. Valt de Shelly-teller terug (stroomonderbreking, update), dan telt enkel de nieuwe stand: het totaal blijft kloppen. Bewaard in NVS (`lw_px`, `lw_rst`) om het kwartier en vóór elke geplande herstart; knop **op 0** (`/lamp_reset?t=`, admin).
@@ -130,6 +135,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.9 (11/12) | **Nieuwe kolomvolgorde, essentie eerst** (66 kolommen A–BN): A–B basis (Huis nu in **B**, huisfilter in **B1**) · C–I verwarming living (Kamer, Kamer DS, Set, HEAT, CV-aanvoer, Branduren, Dew Alert) · J–N andere temperaturen en klimaat · O–R SWW (Boiler, SWW Set, SWW pomp, SWW-aanvoer) · S–AB energie · AC–AM verlichting en aanwezigheid · AN–BB P1-details · BC–BN diagnose (Uptime, Verwarming/SWW-boiler aanwezig, Vocht-bron, …). Hernoemd: Ketelpomp → **CV-aanvoer (°C)**, Retour → **SWW-aanvoer (°C)**, DS kamer → **Kamer DS (°C)**. **DS count** weg (schuift achteraan buiten de tabel, data blijft; mag met de hand gewist worden). Rij 1 (filter, titel) wordt na het herschikken opnieuw opgebouwd |
 | v1.8 (6/12) | Kolommen **Vermogen lampen (W)** (`pw`) en **Verbruik lampen (kWh)** (`kwh`) in de groep verlichting (67 kolommen; elektriciteit nu AH–AZ, gas/water BA–BE, diagnose BF–BO). Installeren / herstellen voegt ze op hun plaats in |
 | v1.7 (3/12) | Kolom S **Branduren (u)**: uren met 2 decimalen (de controllers sturen minuten in `bu`). Bestaande rijen eenmalig omgerekend door Installeren / herstellen (of vanzelf bij de eerste POST) |
 | v1.6 (3/12) | **Opkuis:** menu **Vakantiehuizen** in de Sheet met 4 functies (Installeren / herstellen · Testmails sturen · Alarmen wissen · Huislijst herbouwen); al de rest intern (`_`). Oude functies weg (archief v1.3, losse tests, setupHeaders, stopNoDataFor). Trigger heet nu `uurlijkseControle` (Installeren vervangt de oude). Kolom S Branduren = key `bu` (oudere rijen `plx_bu`) |

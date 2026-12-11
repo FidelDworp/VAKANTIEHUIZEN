@@ -139,7 +139,7 @@ Volgend bezoek, één ding tegelijk, daarna telkens enkele dagen kijken:
 - [ ] Pas daarna, als noodoplossing: **PCB-snede + relais 3** (snede in de 3V3-baan tussen het UART-3V3-pad en het 3v3-pinnetje; COM aan de UART-kant, NC aan het 3v3-pinnetje; herstelbaar maken en nameten). Daarna `/dht_reset` testen.
 - [ ] **CV AAN-kant testen** (setpoint boven de kamertemperatuur).
 - [ ] **SCD41** meebrengen en op de I2C-header aansluiten (SDA–SCL–GND–3V3, nooit 5 V, 10–20 cm van de controller); code pas in v1.18.
-- [ ] **2 extra DS18B20's** (ketelpomp, retour) op de T-Bus: waterdicht, verbindingsprintje, isolatiestrips.
+- [ ] **2 extra DS18B20's** (CV-aanvoer, SWW-aanvoer; 11/12 geplaatst) op de T-Bus: waterdicht, verbindingsprintje, isolatiestrips.
 - [ ] Bedrading afwerken (kabelgootjes), isolatie onderaan de boiler bijwerken, hysterese-defaults evalueren (1,0 °C CV, 5,0 °C SWW).
 
 **Later:** landingspagina testen met een echte gast; wintertest van de vorstbeveiliging; eventueel Shelly Flood (waterlek) en H&T.

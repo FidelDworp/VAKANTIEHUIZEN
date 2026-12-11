@@ -39,7 +39,7 @@ Relaismodules: **met optocoupler**, actief-laag, op 5 V. Alle relais zijn fail-s
 
 ## 4. Instellingen (`/settings`)
 
-Room-naam · Wi-Fi · vast IP (leeg = DHCP) · mDNS-naam · **Verwarming aanwezig** / **SWW-boiler aanwezig** (uit = relais altijd uit, bediening verborgen) · **HomeWizard P1 IP** (leeg = geen P1) · dauwpuntmarge (−10…+10 °C) en dauwpuntbeveiliging aan/uit · minimum kamer-setpoint (2–25 °C, standaard 5) en boiler-setpoint (3–50 °C, standaard 10) · hysterese CV/SWW · LDR-drempel ("donker onder", standaard 60) · aantal pixels, pixelnamen en Shelly-koppeling (`ip:naam`, max. 3 per pixel) · Google Script-URL en interval (1–60 min, standaard 5) · DS18B20-namen en rollen (kamer, boiler, kelder, ketelpomp, retour).
+Room-naam · Wi-Fi · vast IP (leeg = DHCP) · mDNS-naam · **Verwarming aanwezig** / **SWW-boiler aanwezig** (uit = relais altijd uit, bediening verborgen) · **HomeWizard P1 IP** (leeg = geen P1) · dauwpuntmarge (−10…+10 °C) en dauwpuntbeveiliging aan/uit · minimum kamer-setpoint (2–25 °C, standaard 5) en boiler-setpoint (3–50 °C, standaard 10) · hysterese CV/SWW · LDR-drempel ("donker onder", standaard 60) · aantal pixels, pixelnamen en Shelly-koppeling (`ip:naam`, max. 3 per pixel) · Google Script-URL en interval (1–60 min, standaard 5) · DS18B20-namen en rollen (kamer, boiler, kelder, CV-aanvoer, SWW-aanvoer; v1.22, vroeger ketelpomp/retour).
 
 Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de opstart `R` = NVS wissen.
 
@@ -62,8 +62,8 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 
 - **Sheet:** `*R-VAKANTIEHUIZEN_Log`, tabblad **"Data"** (rij 1 titel, rij 2 koppen, data vanaf rij 3); oude data in "Archief v1.2". **Eén Sheet en één web-app-URL voor alle huizen.**
 - **Web-app-URL** (in `/settings` van elk huis): `https://script.google.com/macros/s/AKfycby95iiPEI0Zd7wKGgo_FXL5UD9LWJ4vu3GO_RVnOFa9mlxIM8lr7NjRh6w0aTfXKiT_kg/exec`
-- **Script:** `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` **v1.8**. 67 kolommen A–BO per soort data, in dezelfde volgorde als `/json` (sketch v1.18h): A–C identiteit · D–J temperaturen (D = kamer/regeling, E = DS kamer met Proliphix, F = DHT22) · K–O vocht en lucht · P–S verwarming (S = branduren in uren met 2 decimalen: eigen teller of Proliphix, key `bu` in minuten) · T–V SWW · W–Y licht en beweging · Z–AG verlichting (AF–AG vermogen en verbruik lampen) · AH–AZ elektriciteit · BA–BE gas en water · BF–BO diagnose. Tabel `COLUMNS` in het script; bij een herordening of nieuwe kolom: menu → Installeren / herstellen (verplaatst kolommen, data blijft). `MAX_ROWS` 50 000 voor alle huizen samen. Proliphix-mails: zie [PROLIPHIX §9](PROLIPHIX.md).
-- **Huisfilter:** keuzelijst in **C1** (ALL of één huis; verbergt rijen, wist niets). De filter begint op rij 1 (v1.3b): de filterknopjes staan in de zwarte balk, niet in de kolomkoppen. Menu → Huislijst herbouwen bouwt de lijst uit kolom C.
+- **Script:** `GoogleScript/VAKANTIEHUIZEN_SHEETS_LOGGER.gs` **v1.9**. 66 kolommen A–BN, **essentie eerst**, in dezelfde volgorde als `/json` (sketch v1.22): A–B basis (Tijdstempel, Huis) · C–I verwarming living (C = kamer/regeling, D = Kamer DS met Proliphix, E = Set, F = HEAT, G = CV-aanvoer, H = branduren in uren met 2 decimalen, I = Dew Alert) · J–N andere temperaturen en klimaat (Kelder, DHT22, Vocht, Dauwpt, CO2) · O–R SWW (Boiler, SWW Set, SWW pomp, SWW-aanvoer) · S–AB energie (P1, gas, water) · AC–AM verlichting en aanwezigheid (AC–AD vermogen en verbruik lampen) · AN–BB P1-details · BC–BN diagnose (Uptime, Verwarming/SWW-boiler aanwezig, Vocht-bron, RSSI, heap, reset, boots, POST- en DHT-fouten). Tabel `COLUMNS` in het script; bij een herordening of nieuwe kolom: menu → Installeren / herstellen (verplaatst kolommen, data blijft). `MAX_ROWS` 50 000 voor alle huizen samen. Proliphix-mails: zie [PROLIPHIX §9](PROLIPHIX.md).
+- **Huisfilter:** keuzelijst in **B1** (v1.9, was C1; ALL of één huis; verbergt rijen, wist niets). De filter begint op rij 1 (v1.3b): de filterknopjes staan in de zwarte balk, niet in de kolomkoppen. Menu → Huislijst herbouwen bouwt de lijst uit kolom B.
 - **Vorstalarm per mail, per huis:** kamer < 3 °C, boiler < 4 °C (enkel als SWW aanwezig), kelder < 2 °C; herstel boven alarm + 1,5 °C; max. 1 mail per 6 u; "geen data" na 3 u (uurlijkse trigger). Mail naar Filip via zijn eigen Gmail.
 - **Updaten:** code plakken en opslaan → **Implementeren → Implementaties beheren → potlood → Nieuwe versie** (anders draait de oude code) → Sheet herladen → menu **Vakantiehuizen → Installeren / herstellen**. **Nooit "Nieuwe implementatie"** (nieuwe URL, logging stopt). Bij script én sketch: eerst het script.
 - **Menu "Vakantiehuizen"** (v1.6, in de Sheet): **Installeren / herstellen** (koppen/herschikken, uurlijkse trigger `uurlijkseControle`, huislijst) · **Testmails sturen** (proef + vorst + Proliphix voor huis TEST, ruimt zelf op) · **Alarmen wissen** · **Huislijst herbouwen**. `doPost`, `onEdit`, `onOpen` en `uurlijkseControle` roept Google zelf aan.
@@ -74,7 +74,7 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 
 Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`; ontbrekende waarde = `null` = lege cel. **Sleutels niet wijzigen zonder akkoord.**
 
-| Key | Betekenis | Sheet-kolom (v1.5) |
+| Key | Betekenis | Sheet-kolom (v1.9) |
 |---|---|---|
 | `room` | Room-naam | Huis |
 | `a` | Uptime (s) | Uptime (s) |
@@ -92,20 +92,20 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `t` | PIR-triggers in het telvenster | MOV1 |
 | `u` | Wi-Fi (dBm) | RSSI |
 | `v` / `w` | Vrije heap / grootste blok (KB) | Heap vrij / Heap blok |
-| `x` | Aantal DS18B20's | DS count |
+| `x` | Aantal DS18B20's (tot v1.21) | *(weg sinds v1.22 / script v1.9)* |
 | `y` | Effectief setpoint | Set (°C) |
 | `z` | Reset-reden (met fase, bv. `PANIC@POST`) | Reset |
 | `A` | Opstartteller | Boots |
 | `B` / `C` | DHT22: fouten op rij / totaal sinds boot | DHT reeks / DHT fouten |
 | `D` | Mislukte POSTs sinds boot | POST fouten |
-| `E` / `F` / `G` | DS18B20 kelder / ketelpomp / retour | Kelder / Ketelpomp / Retour |
-| `H` | CO2 (ppm), SCD41 (gepland v1.18) | CO2 |
-| `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.19) | Vocht-bron |
+| `E` / `F` / `G` | DS18B20 kelder / CV-aanvoer (naar de radiatoren) / SWW-aanvoer (naar de boiler) | Kelder / CV-aanvoer / SWW-aanvoer |
+| `H` | CO2 (ppm), SCD41 (gepland v1.23) | CO2 |
+| `I` | Bron vocht: 0 DHT22, 1 SCD41, 2 laatste geldige (gepland v1.24) | Vocht-bron |
 | `J` / `K` | Verwarming / SWW-boiler aanwezig | Verwarming / SWW-boiler |
 | `pw`, `kwh` | v1.21, enkel met Shelly's: vermogen lampen nu (W) en verbruik lampen (kWh, eigen teller uit de Shelly-metingen) | Vermogen lampen / Verbruik lampen |
-| `bu` | v1.19: branduren (min): eigen teller (relais 1 of 2, knop op 0 in `/advanced`) of met Proliphix diens teller | Branduren (u) (S, omgerekend naar uren) |
-| `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | DS kamer (E) |
-| `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | Branduren (S) |
+| `bu` | v1.19: branduren (min): eigen teller (relais 1 of 2, knop op 0 in `/advanced`) of met Proliphix diens teller | Branduren (u) (H, omgerekend naar uren) |
+| `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | Kamer DS (D) |
+| `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | Branduren (H) |
 | `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx` | v1.18, enkel met Proliphix: vers (0/1), temp en setpoint (°C), schemastatus (1 schema, 2 hold, 3 override), modus, statustekst. Dan ook `d` = Proliphix-temp (null als ouder dan 3 min), `b` = Proliphix verwarmt, `y` = Proliphix-setpoint | – (niet gelogd) |
 | `pa` | P1-status: 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data (waarden `null` als ouder dan 60 s) | P1 status |
 | `pb` / `pc` `pd` `pe` | Vermogen totaal / L1–L3 (W, negatief = injectie) | Vermogen / L1–L3 |
