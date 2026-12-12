@@ -121,6 +121,37 @@ Handgeschreven instructie van Filip (25/10/2026), ook in de ketelkast bij de gel
 - **Als Tailscale niet verbindt:** na een netwerkwissel Tailscale afsluiten en opnieuw openen. Helpt dat niet op de iPhone: de VPN-configuratie verwijderen en opnieuw toevoegen (incident 23–24/10). Op mobiele data loopt het soms via een relay (DERP) en is het trager.
 - **Backup van de Pi** (24/10): `~/Desktop/sjalay-pi-backup.img.gz` op de Mac (10,2 GB, uitgepakt exact 15 552 479 232 bytes). Bewaren tot een reservekaart bewezen opstart (de eerste reservekaart startte niet; opnieuw met een ander merk en Imager-verificatie). Maken (op de Mac, via het lokale netwerk): `ssh pi@192.168.50.2 "echo '<wachtwoord>' | sudo -S dd if=/dev/mmcblk0 bs=4M status=none" | gzip -1 > ~/Desktop/sjalay-pi-backup.img.gz` (wachtwoord van de Pi: niet in deze publieke repo). Terugzetten met Raspberry Pi Imager ("Eigen image gebruiken").
 
+### Pi heropbouwen (nieuw kaartje, ±30 min)
+
+Opgemeten op 12/12/2026. Er hoeven **geen geheimen** bewaard te worden: het Wi-Fi-wachtwoord staat bij de inloggegevens, Tailscale maakt bij een nieuwe login zelf een nieuwe sleutel. Dit is de snelle weg; het volledige image (hierboven) blijft een extra.
+
+**Huidige instellingen:** Raspberry Pi OS (Debian 13 trixie, 64-bit, zonder bureaublad) · hostnaam `fidel` · gebruiker `pi` · Wi-Fi van de Sjalay met vast IP `192.168.50.2/24`, gateway en DNS `192.168.50.1` (netplan via NetworkManager, `/etc/netplan/90-NM-*.yaml`) · `eth0`-profiel met DHCP staat al klaar (kabel insteken volstaat) · `/etc/sysctl.d/99-tailscale.conf` met `net.ipv4.ip_forward = 1` en `net.ipv6.conf.all.forwarding = 1` · Tailscale uit de officiële bron (`pkgs.tailscale.com/stable/debian trixie`), `--advertise-routes=192.168.50.0/24 --accept-dns=false` (RouteAll uit), automatisch bijwerken aan.
+
+1. **Raspberry Pi Imager** op de Mac: *Raspberry Pi OS Lite (64-bit)*, kaartje van een gekend merk, **verificatie aan**. Bij *Instellingen bewerken*: hostnaam `fidel`, gebruiker `pi` + wachtwoord (inloggegevens), Wi-Fi van de Sjalay + land **BE**, **SSH aan** (wachtwoord).
+2. Kaartje in de Pi, opstarten, 2 min wachten. Op de Mac de oude sleutel wissen en inloggen (de Pi krijgt eerst een DHCP-adres, `.100–.199`; zie de lijst in de MR600 of gebruik de naam):
+   ```
+   ssh-keygen -R 192.168.50.2 ; ssh-keygen -R fidel.local
+   ssh pi@fidel.local
+   ```
+3. **Vast IP** (op de Pi; de verbinding valt even weg, daarna `ssh pi@192.168.50.2`):
+   ```
+   CON=$(nmcli -t -f NAME,TYPE con show | grep wireless | cut -d: -f1); echo "$CON"
+   sudo nmcli con mod "$CON" ipv4.method manual ipv4.addresses 192.168.50.2/24 ipv4.gateway 192.168.50.1 ipv4.dns 192.168.50.1
+   sudo nmcli con up "$CON"
+   ```
+4. **Bijwerken, forwarding en Tailscale:**
+   ```
+   sudo apt update && sudo apt full-upgrade -y
+   printf 'net.ipv4.ip_forward = 1\nnet.ipv6.conf.all.forwarding = 1\n' | sudo tee /etc/sysctl.d/99-tailscale.conf
+   sudo sysctl -p /etc/sysctl.d/99-tailscale.conf
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --advertise-routes=192.168.50.0/24 --accept-dns=false
+   sudo tailscale set --auto-update
+   ```
+   `tailscale up` toont een link: openen en inloggen met het Tailscale-account.
+5. **Tailscale-console** (login.tailscale.com → Machines): de nieuwe machine hernoemen naar `rpi-fidel-sjalay`, bij *Edit route settings* de subnet route `192.168.50.0/24` **goedkeuren**, **Disable key expiry**, en de **oude** machine verwijderen (*Remove*).
+6. **Test** vanaf de gsm op 4G met Tailscale aan: `http://192.168.50.10/` (controller) en een Shelly (`http://192.168.50.11/`). Controle op de Pi: `vcgencmd get_throttled` (`0x0`), `ip -br addr`.
+
 ## B3. Voeding van de controller
 
 - **Nu:** VOLTCRAFT USPS-600 op **5 V** (max. 0,6 A), 2-polige SM-connector (rood +, zwart −), lange dunne kabel. Dat is krap voor ESP32 (Wi-Fi-pieken) + relais + sensoren.
