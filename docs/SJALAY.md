@@ -115,7 +115,9 @@ Handgeschreven instructie van Filip (25/10/2026), ook in de ketelkast bij de gel
 | Vaste IP's | Pi `.2` · controller `.10` · Shelly-stopcontacten `.11–.14` |
 | mDNS | `sjalay.local` |
 
-- **Raspberry Pi 3B+** is **Tailscale subnet router** voor `192.168.50.0/24`: het hele Sjalay-netwerk is van overal bereikbaar zonder port forwarding. Setup: Raspberry Pi OS 64-bit, `sudo tailscale up --advertise-routes=192.168.50.0/24 --accept-dns=false`, IP-forwarding aan, route goedgekeurd in de adminconsole (`rpi-fidel-sjalay`). SSH: `ssh pi@192.168.50.2` (headless, geen VNC). Voeding: `vcgencmd get_throttled` = `0x80000` (onschuldig); geen USB-lezer op de Pi gebruiken.
+- **Raspberry Pi 3B+** is **Tailscale subnet router** voor `192.168.50.0/24`: het hele Sjalay-netwerk is van overal bereikbaar zonder port forwarding. Setup: Raspberry Pi OS 64-bit, `sudo tailscale up --advertise-routes=192.168.50.0/24 --accept-dns=false`, IP-forwarding aan, route goedgekeurd in de adminconsole (`rpi-fidel-sjalay`). SSH: `ssh pi@192.168.50.2` of via Tailscale `ssh pi@100.77.122.107` (headless, geen VNC). Geen USB-lezer op de Pi gebruiken.
+- **Controle 12/12/2026** (Debian 13 trixie, Tailscale 1.104.5, uptime 48 dagen, SD 48 % vol): Wi-Fi op **5 GHz**, signaal −24 dBm, vast IP `192.168.50.2` op `wlan0`; `eth0` niet gebruikt. Voeding (witte USB-lader 2,1 A) **in orde**: `get_throttled` = `0x80000` = geen onderspanning, wel ooit de **temperatuurgrens (60 °C)** geraakt: de Pi stond bovenop de router (warme lucht). Op 12/12 **naast de router** gezet (was 53,7 °C). **Key expiry** staat uit voor alle Tailscale-toestellen.
+- **Netwerkkabel Pi ↔ router (LAN-poort):** robuuster dan Wi-Fi. Niets in te stellen: `eth0` krijgt een DHCP-adres en wordt de standaardroute, `wlan0` (`.2`) blijft als reserve, Tailscale merkt niets. Controle: `ip -br addr`, `ip route`.
 - **Als Tailscale niet verbindt:** na een netwerkwissel Tailscale afsluiten en opnieuw openen. Helpt dat niet op de iPhone: de VPN-configuratie verwijderen en opnieuw toevoegen (incident 23–24/10). Op mobiele data loopt het soms via een relay (DERP) en is het trager.
 - **Backup van de Pi** (24/10): `~/Desktop/sjalay-pi-backup.img.gz` op de Mac (10,2 GB, uitgepakt exact 15 552 479 232 bytes). Bewaren tot een reservekaart bewezen opstart (de eerste reservekaart startte niet; opnieuw met een ander merk en Imager-verificatie). Maken (op de Mac, via het lokale netwerk): `ssh pi@192.168.50.2 "echo '<wachtwoord>' | sudo -S dd if=/dev/mmcblk0 bs=4M status=none" | gzip -1 > ~/Desktop/sjalay-pi-backup.img.gz` (wachtwoord van de Pi: niet in deze publieke repo). Terugzetten met Raspberry Pi Imager ("Eigen image gebruiken").
 
@@ -131,15 +133,31 @@ Handgeschreven instructie van Filip (25/10/2026), ook in de ketelkast bij de gel
 **DHT22 dood sinds 26/10/2026 02:07.** Hij komt niet terug na een softwareherstart, enkel na een echte power cycle. Zonder vochtmeting is de dauwpuntbeveiliging niet actief (de regeling gebruikt dan het setpoint); de kamertemperatuur komt van de DS18B20. De sensor zelf is niet verdacht (dezelfde DHT22 werkt elders maanden zonder fout): de oorzaak zit in de opstelling. Vermoeden: de 3,3 V zakt weg door een zwakke voeding of het voedingspad (lange kabel, SM-connector, 5V-PTC). Relaisactiviteit is uitgesloten (geen relais actief bij de uitval).
 
 Volgend bezoek, één ding tegelijk, daarna telkens enkele dagen kijken:
+**11–12/12/2026:** na een herstart van de controller (21:37) liep de DHT22 om **23:37** weer vast, 's nachts zonder dat iemand iets aanraakte, en kwam niet meer terug (automatische power cycle kan niet: relais 3 niet bedraad). Kamerregeling had er geen last van (DS18B20 Living). Op 12/12 om **09:42** de RJ45 uit- en ingestoken. Patroon: 25–45 min, dan >12 u, dan 2 u → wijst eerder op een DHT22 die blokkeert of op de voeding dan enkel op het contact. Volgende stappen: loopt hij weer vast → nieuwe voeding (5 V/2 A); daarna nog altijd → sensor vervangen (reserve meebrengen).
+
 **Bezoek 10–11/12/2026 (Sheet):** na een power cycle werkte de DHT22 weer, maar liep 's avonds telkens na **25–45 min** vast (19:53, 20:43); elke keer kwam hij terug door de **RJ45 aan de RoomSense even uit te trekken** (= sensor stroomloos). Na de laatste keer (±20:55) liep hij **meer dan 12 u zonder fout**, met dezelfde (oude) voeding. Geen schakelende verbruikers op die momenten (CV, SWW, lampen); de houtkachel staat 5 m van de RoomSense. **Hoofdverdachte: slecht contact in de RJ45-verbinding.** Volgende stap: afwachten; loopt hij weer vast: uur noteren, 3,3 V aan de DHT-pin meten, RJ45 aan beide kanten aandrukken of vervangen. Pas daarna de nieuwe voeding (5 V / 2 A, enkel de 5 V-uitgang) als verbetering.
 
+- [ ] **Netwerkkabel meebrengen** (kort, ±0,5 m) voor de Raspberry Pi ↔ LAN-poort van de MR600 (zie B2).
+- [ ] **Reserve-DHT22 meebrengen** (er was er geen bij op 12/12).
 - [ ] **Shelly Plug** op de voeding van de controller (Wi-Fi op de 4G-router) → meteen een power cycle: komt de DHT22 terug?
 - [ ] **Meten** (multimeter, mini-scoop single shot, trigger onder ± 3,2 V): 5 V aan de devkit, vóór en ná de 5V-PTC, 3,3 V aan de DHT-pin, onder normale belasting (Wi-Fi, relais aan/uit).
 - [ ] **Zwaardere voeding** plaatsen (B3).
 - [ ] Pas daarna, als noodoplossing: **PCB-snede + relais 3** (snede in de 3V3-baan tussen het UART-3V3-pad en het 3v3-pinnetje; COM aan de UART-kant, NC aan het 3v3-pinnetje; herstelbaar maken en nameten). Daarna `/dht_reset` testen.
 - [ ] **CV AAN-kant testen** (setpoint boven de kamertemperatuur).
 - [ ] **SCD41** meebrengen en op de I2C-header aansluiten (SDA–SCL–GND–3V3, nooit 5 V, 10–20 cm van de controller); code pas in v1.18.
-- [ ] **2 extra DS18B20's** (CV-aanvoer, SWW-aanvoer; 11/12 geplaatst) op de T-Bus: waterdicht, verbindingsprintje, isolatiestrips.
+- [x] **2 extra DS18B20's** (CV-aanvoer, SWW-aanvoer) geplaatst op 11/12. Nog afwerken: waterdicht, verbindingsprintje, isolatiestrips.
 - [ ] Bedrading afwerken (kabelgootjes), isolatie onderaan de boiler bijwerken, hysterese-defaults evalueren (1,0 °C CV, 5,0 °C SWW).
+
+## B5. DS18B20-sensoren (vanaf 11/12/2026)
+
+Naam en rol horen sinds v1.23 bij het **adres** (zie `/settings`). Bij twijfel: adres vergelijken met deze tabel of met `bin/Sjalay_config_*.json`, of de sensor in de hand opwarmen. **Nooit op gevoel herbenoemen** (11/12: Living en SWW-aanvoer per vergissing omgewisseld → de verwarming regelde op een leiding). Controle in de Sheet: "Kamer" (C) volgt de DHT22 (K) op ±0,5 °C.
+
+| Nr | Adres | Naam | Rol |
+|---|---|---|---|
+| 1 | `28F4D303000080A4` | Boilerpomp | SWW-aanvoer (leiding naar de boiler) |
+| 2 | `2881BF07000080E9` | Ketelpomp | CV-aanvoer (naar de radiatoren, 42–58 °C bij verwarmen) |
+| 3 | `2821DD0300008029` | Boiler | Boiler (stuurt relais 2) |
+| 4 | `28FF601EA71501B5` | Kelder | Kelder |
+| 5 | `28FF6929A7150188` | Living | **Kamer** (in de RoomSense, stuurt de verwarming) |
 
 **Later:** landingspagina testen met een echte gast; wintertest van de vorstbeveiliging; eventueel Shelly Flood (waterlek) en H&T.

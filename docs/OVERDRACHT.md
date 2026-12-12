@@ -1,6 +1,6 @@
 # Overdracht — Vakantiehuizen-controller
 
-*Om een nieuw gesprek met Claude te starten. Stand 10/12/2026 — Filip Delannoy (FiDel), Zarlardinge (BE).*
+*Om een nieuw gesprek met Claude te starten. Stand 12/12/2026 — Filip Delannoy (FiDel), Zarlardinge (BE).*
 
 Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sketch voor de vakantiehuizen **Sjalay** (Recht) en **Ysermonde** (Nieuwpoort). Overzicht en instellingen per huis: [README](../README.md).
 
@@ -20,11 +20,18 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 | | Sjalay | Ysermonde |
 |---|---|---|
-| Firmware | **v1.22** (11/12; v1.23 klaar) | **v1.22** (11/12, bord thuis) |
+| Firmware | **v1.23** (11/12) | **v1.23** (11/12, bord thuis) |
 | Stabiliteit | v1.14: 44 u zonder herstart; v1.14d: eerste rijen OK | 24 u zonder herstart (26→27/11) |
-| Bijzonder | DHT22 dood sinds 26/10 (power cycle nodig, Shelly Plug bij volgend bezoek) | **verwarming via Proliphix** (v1.18, [PROLIPHIX](PROLIPHIX.md)); RoomSense aangesloten (DS, DHT, LDR, PIR); netwerk al op 192.168.20.x (30/11) |
+| Bijzonder | 5 DS18B20's (tabel in [SJALAY §B5](SJALAY.md#b5-ds18b20-sensoren-vanaf-11122026)); DHT22 loopt af en toe vast (laatst 11/12 23:37, RJ45 herplugd 12/12 09:42), zie SJALAY §B4; Raspberry Pi = Tailscale subnet router (SJALAY §B2) | **verwarming via Proliphix** (v1.18, [PROLIPHIX](PROLIPHIX.md)); RoomSense aangesloten (DS, DHT, LDR, PIR); netwerk al op 192.168.20.x (30/11) |
 
-**Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script v1.9 (11/12: plakken, nieuwe versie implementeren, menu Vakantiehuizen → Installeren / herstellen; v1.8 actief sinds 11/12), beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (v1.9: kolom B = huis, C = kamertemp, BJ = reset-reden, BK = boots, BL = POST-fouten).
+**Sheet:** `*R-VAKANTIEHUIZEN_Log`, Apps Script **v1.9 actief** (11/12), beide huizen elke 5 min. Claude kan de Sheet lezen via de Google-koppeling (v1.9: kolom B = huis, C = kamertemp, BJ = reset-reden, BK = boots, BL = POST-fouten).
+
+**Gesprek 9–12/12 (bezoek Sjalay):**
+- Script v1.9 + sketch v1.22 (kolommen essentie eerst) en **v1.23** (DS-namen/-rollen aan het adres) op beide borden; configs in `bin/` (11/12, Wi-Fi-naam en publiek IP gemaskeerd).
+- **Les DS18B20:** namen/rollen hingen aan het volgnummer; herscan nummerde opnieuw → verwisseld (opgelost in v1.23). Herbenoemen enkel op adres, nooit op gevoel (zie SJALAY §B5).
+- **Les OTA:** op 11/12 per vergissing de VAKANTIEHUIZEN-bin op de **B&B** (ROOM-controller, `192.168.0.75`) gezet → AP-modus, offline. Herstel thuis via USB met de Arduino IDE (to-do 2a in de ROOM-overdracht). Daarom **v1.24: OTA-controle op de juiste sketch**.
+- **Open:** (1) de Sheet begint sinds 12/12 pas op 10/12 00:00 (±1 360 rijen; op 11/12 nog >8 800, het script wist pas boven 50 000) — door Filip gewist? anders terughalen via Versiegeschiedenis. (2) Teller **POST-fouten** loopt bij beide controllers op (Sjalay 0 → 61 in één nacht): af en toe gaat een rij verloren; nog te onderzoeken.
+- Ysermonde-bord (thuis, `192.168.0.90`): Proliphix via publiek IP:8090 werkt; vóór vertrek vast IP leegmaken (YSERMONDE §5).
 
 **Gesprek afgesloten 28/11:** Sjalay op v1.17 (terugzetten getest), Ysermonde-bord op v1.16 (v1.17 mag erop), configbestanden in `bin/`, `docs/CONTROLLER_VERVANGEN.md` (browserflash nog niet getest met een reservebord). Dezelfde functies (config bewaren/terugzetten, netwerklessen, vervangprocedure) zitten in de ROOM-sketch v3.12/v3.13 (repo ESP32C6_ROOMS).
 
@@ -75,10 +82,10 @@ Doel: bij een defecte controller de vervanger snel en juist instellen (Shelly-IP
 ## 4. Open punten per huis
 
 - **Ysermonde:** ingebruikname volgens [YSERMONDE §5](YSERMONDE.md#5-checklist-ingebruikname) (eerst vast IP en P1-IP leegmaken vóór vertrek; ter plaatse subnet naar 192.168.20.x). **Claude haalt die checklist boven zodra Filip in Ysermonde is.**
-- **Sjalay:** volgend bezoek volgens [SJALAY §B4](SJALAY.md#b4-openstaande-punten-ter-plaatse): Shelly Plug, meten, zwaardere voeding, CV AAN-kant testen, SCD41 en extra DS18B20's meebrengen.
+- **Sjalay:** volgend bezoek volgens [SJALAY §B4](SJALAY.md#b4-openstaande-punten-ter-plaatse): **netwerkkabel voor de Pi**, **reserve-DHT22**, Shelly Plug, meten, zwaardere voeding, CV AAN-kant testen, SCD41, DS18B20's afwerken.
 - **Apple Home of Google Home (als het er ooit komt):** elk element als **apart toestel met eigen naam**, niet als onderdeel van één samengesteld toestel (afspraak FiDel 9/12, Zarlar).
 
 ## 5. Voor Claude
 
-- Compileren in de sessie: arduino-cli, core 3.3.12, FQBN `esp32:esp32:esp32c6:CDCOnBoot=default,FlashSize=16M,PartitionScheme=custom`. Geen ctags in de sessie: na een wijziging nakijken of een nieuw type als functieparameter vóór de eerste functie staat (zie TECHNIEK §11).
+- Compileren in de sessie: arduino-cli, core 3.3.12, FQBN `esp32:esp32:esp32c6:CDCOnBoot=default,FlashSize=16M,PartitionScheme=custom`. Na een nieuwe container (12/12): downloads.arduino.cc is geblokkeerd → arduino-cli van GitHub-releases, core 3.3.12 met `git clone -b 3.3.12` in `user/hardware/espressif/esp32` + `tools/get.py` (template ingekort tot esp32-arduino-libs, riscv32-esp-elf-gcc, esptool_py), bibliotheken met `git clone` in `user/libraries`, lege ctags (`tools.ctags.path`); FQBN dan `espressif:esp32:esp32c6:…`. Geen ctags in de sessie: na een wijziging nakijken of een nieuw type als functieparameter vóór de eerste functie staat (zie TECHNIEK §11).
 - Een crash analyseren: backtrace uit de seriële monitor + het `.elf` van de build die op het bord staat, met `riscv32-esp-elf-addr2line -pfiaC -e <elf> <adressen>`.
