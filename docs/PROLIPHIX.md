@@ -137,13 +137,20 @@ Ysermonde is **van op afstand omgeschakeld naar `192.168.20.x`** (30/11, ±16:15
 1. Proliphix → Network Settings: **Static** `192.168.20.30` / `255.255.255.0` / gw `192.168.20.1` (HTTP Port **80** laten, Inbound Port 8081 en Broadcast 9763 niet aanraken, Access Filter "Local Subnet" **uit**) → Submit.
 2. Modem (Mijn Telenet → Netwerk): LAN-subnet `192.168.20.1`.
 3. Port forwarding: `192.168.20.30`, extern **8090**–8090, intern 80 (tweede vakje grijs = automatisch), TCP, aan.
-4. Test: `curl -v -m 10 http://178.118.102.46:8090/` → HTML = OK.
+4. Test: `curl -v -m 10 http://<publiek IP>:8090/` → HTML = OK.
 
 **Lessen:**
 - De Proliphix heeft **een paar minuten nodig** om zijn nieuwe adres over te nemen (eerste tests: timeout).
 - De lijst **"Verbonden toestellen" van Telenet loopt achter**: ze toont het uitgeleende DHCP-adres (`192.168.0.217`) nog lang nadat het toestel een vast IP gebruikt. Niet op vertrouwen; **enkel curl is bewijs**. Daardoor hebben we de modem onnodig even teruggezet.
 - Het externe IP bleef hetzelfde.
 - Controller thuis: Proliphix IP in `/settings` = `<publiek IP>:8090`; ter plaatse `192.168.20.30`.
+
+## 13. Echte herstarts van de Proliphix (sinds 7/12) — onderzoek
+
+- Na v1.20 (uptime juist gelezen) blijven er mails "Proliphix is herstart" komen: 1–2 per dag, 5 op 11/12, één op 12/12 11:37. **Echt:** op 12/12 15:00 gaf de Proliphix een uptime van 3 u 35 min (herstart ±11:25); de controller kreeg in 17 u 1 077 antwoorden en maar 1 fout (de Proliphix is telkens snel terug). Mails met een kort zinnetje ("… controleer klok en schema …") zijn de **samenvatting van Apple Mail**, niet een ander alarm.
+- Mijn Telenet → Modem → Algemeen toont **geen uptime** van de modem (enkel lokaal op de modem zelf).
+- **Verdachten:** (1) stroomonderbrekingen; (2) onze polling (1×/min + details elk uur); (3) scans vanaf het internet op poort 8090 (open sinds 30/11).
+- **Test 1 (12/12 → 13/12):** Proliphix-IP in `/settings` van het Ysermonde-bord 24 u leeg (geen polling). Daarna terug invullen: eerste detaillezing toont de uptime. > 24 u → polling is de oorzaak; < 24 u → test 2: port forwarding 8090 een dag dicht.
 
 ## 7. Nog te weten
 
