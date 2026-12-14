@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.24 (14dec26) — DHT22-uitval, trage Google-POST, herstarts Proliphix
+- **Dauwpunt "verouderd":** geeft de DHT22 langer dan 15 min geen geldige meting, dan wordt het oude dauwpunt niet meer gebruikt. Dauwpuntbeveiliging gepauzeerd (effectief setpoint = gewoon setpoint, Dew Alert 0), `/json` `g` = `null`, `/advanced` "onbekend — beveiliging gepauzeerd". Aanleiding: Sjalay 14/12, DHT22 vast om ±03:10, setpoint bleef op 7,2 °C door een dauwpunt van uren oud. De dauwpuntbeveiliging mag nu dus aan blijven.
+- **Google-POST wacht 10 s** (was 5 s). Een time-out bij het lezen van het antwoord telt als **"te laat"** (aparte teller in `/advanced`), niet meer als fout: de rij stond er dan meestal wel (Apps Script antwoordt soms pas na ±5 s). Kolom "POST fouten" (key `D`) = echte fouten.
+- **Proliphix:** herstarts worden **geteld in NVS** (`plx_rb`, `plx_rbt`, `plx_rbs`; opstartmoment = klok − uptime van de Proliphix, telkens bij de detaillezing) en getoond in `/advanced` → Proliphix-details → "Herstarts". **Geen mail meer** (bit 16 vervalt). "Proliphix antwoordt niet" (bit 1) al na **10 min** (was 1 u). Beslist door Filip 14/12: de Proliphix mag af en toe herstarten.
+
 ### v1.23 (11dec26) — DS18B20-namen en -rollen blijven bij hun sensor
 - **Probleem (Sjalay 11/12):** namen en rollen (kamer, boiler, kelder, CV-aanvoer, SWW-aanvoer) hingen aan het **volgnummer**, niet aan het adres. "Herscan DS18B20-bus" nummerde opnieuw in de volgorde van de bus (die hangt af van de adressen): na het bijplaatsen van sensoren, of als er tijdens de scan één even niet antwoordde, schoven de nummers op en stonden namen en rollen bij een andere sensor (verwarming op de verkeerde temperatuur).
 - **Herscan op adres:** een bekende sensor houdt zijn nummer, naam en rollen; **nieuwe sensoren komen achteraan** met een standaardnaam (nooit de naam van een vroegere sensor); een bekende sensor die niet antwoordt, **blijft staan** met status "geen antwoord".
@@ -142,6 +147,7 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 | Versie | Inhoud |
 |---|---|
+| v1.10 (14/12) | Mail **"DHT22 uitgevallen"** als key `B` (mislukte lezingen op rij, ±5 s per lezing) ≥ 180 (±15 min), herhaling elke 6 u, en **"DHT22 meet weer"** bij `B` = 0. Geen mail meer bij een herstart van de Proliphix; tekst "antwoordt niet" → 10 min (sketch v1.24) |
 | v1.9 (11/12) | **Nieuwe kolomvolgorde, essentie eerst** (66 kolommen A–BN): A–B basis (Huis nu in **B**, huisfilter in **B1**) · C–I verwarming living (Kamer, Kamer DS, Set, HEAT, CV-aanvoer, Branduren, Dew Alert) · J–N andere temperaturen en klimaat · O–R SWW (Boiler, SWW Set, SWW pomp, SWW-aanvoer) · S–AB energie · AC–AM verlichting en aanwezigheid · AN–BB P1-details · BC–BN diagnose (Uptime, Verwarming/SWW-boiler aanwezig, Vocht-bron, …). Hernoemd: Ketelpomp → **CV-aanvoer (°C)**, Retour → **SWW-aanvoer (°C)**, DS kamer → **Kamer DS (°C)**. **DS count** weg (schuift achteraan buiten de tabel, data blijft; mag met de hand gewist worden). Rij 1 (filter, titel) wordt na het herschikken opnieuw opgebouwd |
 | v1.8 (6/12) | Kolommen **Vermogen lampen (W)** (`pw`) en **Verbruik lampen (kWh)** (`kwh`) in de groep verlichting (67 kolommen; elektriciteit nu AH–AZ, gas/water BA–BE, diagnose BF–BO). Installeren / herstellen voegt ze op hun plaats in |
 | v1.7 (3/12) | Kolom S **Branduren (u)**: uren met 2 decimalen (de controllers sturen minuten in `bu`). Bestaande rijen eenmalig omgerekend door Installeren / herstellen (of vanzelf bij de eerste POST) |

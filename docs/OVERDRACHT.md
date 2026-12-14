@@ -53,11 +53,12 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.19** | **Branduren-teller** (relais 1 of 2) met knop op 0; `/json` `bu` + Apps Script v1.6 (opkuis, menu) | 3/12 geschreven; test |
 | **v1.20** | **Proliphix-uptime juist lezen** (`u:mm:ss`): einde van de valse mails "Proliphix is herstart" | 6/12 geschreven; test |
 | **v1.21** | **Verbruik lampen** via de Shelly's (W en kWh per lamp, `pw`/`kwh`) + Apps Script v1.8 | 6/12 geschreven; test |
+| **v1.24** | DHT22-uitval (dauwpunt verouderd na 15 min), POST 10 s + teller "te laat", Proliphix-herstarts in NVS (geen mail), offline-mail na 10 min + Apps Script v1.10 (mail DHT22 uitgevallen) | 14/12 geschreven; eerst script, dan OTA |
 | **v1.22** | `/json` in de nieuwe Sheet-volgorde (essentie eerst), `x` weg, DS-rollen **CV-aanvoer** / **SWW-aanvoer** + Apps Script v1.9 | 11/12 geschreven; eerst script, dan OTA; test |
 | **v1.23** | **DS18B20-namen en -rollen aan het adres** (herscan behoudt nummers, ontbrekende blijven staan, vergeten; adres + temp in `/settings`; terugzetten op adres) | 11/12 geschreven; test |
-| v1.24 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
-| v1.25 | SCD41: CO2 tonen en loggen (key `H`) | later |
-| v1.26 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.25 |
+| v1.25 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
+| v1.26 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.27 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.26 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)
