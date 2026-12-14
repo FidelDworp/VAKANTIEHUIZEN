@@ -151,6 +151,8 @@ Ysermonde is **van op afstand omgeschakeld naar `192.168.20.x`** (30/11, ±16:15
 - Mijn Telenet → Modem → Algemeen toont **geen uptime** van de modem (enkel lokaal op de modem zelf).
 - **Verdachten:** (1) stroomonderbrekingen; (2) onze polling (1×/min + details elk uur); (3) scans vanaf het internet op poort 8090 (open sinds 30/11).
 - **Test 1 (12/12 → 13/12):** Proliphix-IP in `/settings` van het Ysermonde-bord 24 u leeg (geen polling). Daarna terug invullen: eerste detaillezing toont de uptime. > 24 u → polling is de oorzaak; < 24 u → test 2: port forwarding 8090 een dag dicht.
+- **Uitslag test 1 (14/12 11:25):** pauze liep ±44 u (12/12 15:07 → 14/12 11:25), uptime bij het opnieuw koppelen **2 u 37 min** → herstart ±08:48 terwijl de controller niet pollde. **Onze polling is niet (de enige) oorzaak.**
+- **Test 2:** Proliphix-IP leeg laten én port forwarding 8090 in Mijn Telenet uitzetten (±24 u). Daarna forward weer aan + IP invullen → uptime > testduur → scans van buitenaf; anders stroom of het toestel zelf (voeding/24 VAC ter plaatse nakijken).
 
 ## 7. Nog te weten
 
