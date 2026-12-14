@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.23 — 11 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.24 — 14 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,10 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.23: DS18B20-namen en -rollen blijven bij hun sensor (adres). Herscan houdt bekende sensoren
+// Huidige versie v1.24: DHT22 langer dan 15 min stil -> dauwpunt onbekend (beveiliging gepauzeerd, geen oude
+//   waarde meer in /json). Google-POST wacht 10 s; te late antwoorden apart geteld. Herstarts van de Proliphix
+//   worden geteld in NVS (geen mail meer); "Proliphix antwoordt niet" al na 10 min.
+// v1.23: DS18B20-namen en -rollen blijven bij hun sensor (adres). Herscan houdt bekende sensoren
 //   op hun nummer, nieuwe komen achteraan, ontbrekende blijven staan ("geen antwoord", knop vergeten).
 //   /settings toont per sensor adres, temperatuur en status. Config terugzetten koppelt namen/rollen via het adres.
 // v1.22: /json in de nieuwe groepsvolgorde van de Sheet (Apps Script v1.9): verwarming living,
@@ -92,6 +95,9 @@ const CfgLabel CFG_LABELS[] = {
   {"plx_ip",        "Proliphix IP[:poort] (leeg = relais 1)", 's', 's'},
   {"plx_user",      "Proliphix gebruiker", 's', 's'},
   {"plx_pass",      "Proliphix wachtwoord", 'x', '-'},
+  {"plx_rb",        "Proliphix: getelde herstarts (niet teruggezet)", 's', '-'},   // v1.24
+  {"plx_rbt",       "Proliphix: laatste herstart (lokale tijd, s sinds 1970, niet teruggezet)", 's', '-'},
+  {"plx_rbs",       "Proliphix: herstarts geteld sinds (lokale tijd, s sinds 1970, niet teruggezet)", 's', '-'},
   {"bu_sec",        "Branduren-teller (s, niet teruggezet)", 's', '-'},   // v1.19
   {"bu_rst",        "Branduren: laatste reset (s sinds 1970, niet teruggezet)", 's', '-'},
   {"lw_px",         "Verbruik lampen per pixel (Wh, niet teruggezet)", 's', '-'},   // v1.21
@@ -147,7 +153,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.23"
+#define VH_VERSION "1.24"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -219,6 +225,9 @@ unsigned long dht_last_valid_ms = 0;  // millis() van laatste geldige meting
 #define DHT_REINIT_AFTER   5          // opeenvolgende fouten vóór herinit van de pin
 #define DHT_FALLBACK_MAX_AGE_MS 300000UL  // DHT22 als kamer-terugval enkel als laatste meting < 5 min oud
 uint32_t sheets_fail_total = 0;       // mislukte Google-POSTs sinds boot
+uint32_t sheets_slow_total = 0;       // v1.24: POST verstuurd, maar antwoord kwam niet binnen 10 s (rij staat meestal wel in de Sheet)
+bool dew_valid = false;               // v1.24: dauwpunt bruikbaar (DHT22 gaf < DEW_STALE_MS geleden een geldige meting)
+#define DEW_STALE_MS (15UL * 60000UL)  // v1.24
 unsigned long sheets_last_ms = 0;     // duur van laatste POST (ms)
 
 // v1.5 dauwpuntbeveiliging aan/uit (standaard aan = oud gedrag)
@@ -373,6 +382,8 @@ unsigned long plx_det_at = 0;     // millis() van de laatste geslaagde detaillez
 unsigned long plx_det_try = 0;    // millis() van de laatste poging (een mislukte detaillezing pas na een uur opnieuw)
 char plx_name[32] = "", plx_model[24] = "";
 long plx_uptime = -1, plx_clock = -1;   // s sinds herstart; lokale tijd (s sinds 1970) bij plx_det_at
+uint32_t plx_rb_count = 0;              // v1.24: getelde herstarts van de Proliphix (NVS plx_rb)
+long plx_rb_last = 0, plx_rb_since = 0; // v1.24: laatste herstart / begin telling (lokale tijd, s sinds 1970; NVS plx_rbt / plx_rbs)
 int  plx_fan = -1, plx_class = -1;
 int  plx_sens[3]  = { -9999, -9999, -9999 };   // tiende °F; -9999 = niet aanwezig
 int  plx_alarm[3] = { 0, 0, 0 };               // 1 groen, 2 geel, 3 rood; 0 = onbekend
@@ -945,6 +956,7 @@ void readAllSensors() {
   }
   if (!dht_skip) dhtpcEvaluate();
   dew = calculateDewPoint(temp_dht, humi);  // 0 zolang er nog nooit een geldige meting was
+  dew_valid = dht_ever_valid && !isnan(humi) && (millis() - dht_last_valid_ms < DEW_STALE_MS);   // v1.24
   setStage(STG_DS);
   readDS18B20temps();
   if (dhtpc_state != PC_OFF && dhtpc_state != PC_WARMUP) light_ldr = scaleLDR(analogRead(LDR_ANALOG));   // v1.6: rail uit -> LDR vasthouden
@@ -1013,7 +1025,8 @@ void updateHeatingLogic() {
   }
   bool new_state;
   if (heating_auto) {
-    effective_setpoint = dew_enabled ? max((float)heating_setpoint, dew + dew_margin) : (float)heating_setpoint;
+    // v1.24: zonder recent dauwpunt (DHT22 stil > 15 min) geen dauwpuntcorrectie met een oude waarde
+    effective_setpoint = (dew_enabled && dew_valid) ? max((float)heating_setpoint, dew + dew_margin) : (float)heating_setpoint;
     float half = hyst_cv / 2.0f;
     if (room_temp < effective_setpoint - half) new_state = true;
     else if (room_temp > effective_setpoint + half) new_state = false;
@@ -1696,7 +1709,7 @@ void postToGoogleSheets() {
   client.setInsecure();  // Apps Script gebruikt Google's publieke cert; geen pinning nodig voor dit doel
   HTTPClient http;
   http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);  // v1.5: Apps Script verwerkt de POST en antwoordt 302; de doorverwijzing volgen geeft enkel een nutteloze HTTP 400
-  http.setTimeout(5000);  // v1.4: max 5 s wachten (was standaard, kon de loop lang blokkeren)
+  http.setTimeout(10000);  // v1.24: 10 s (was 5 s: Apps Script antwoordt soms pas na ±5 s, de rij stond er dan wel)
   unsigned long t0 = millis();
   if (!http.begin(client, gas_url)) {
     Serial.println("[Sheets] http.begin() mislukt (ongeldige URL?)");
@@ -1709,7 +1722,8 @@ void postToGoogleSheets() {
   sheets_last_code = http.POST(payload);
   http.end();
   sheets_last_ms = millis() - t0;
-  if (sheets_last_code != 200 && sheets_last_code != 302 && sheets_last_code != 303) sheets_fail_total++;
+  if (sheets_last_code == HTTPC_ERROR_READ_TIMEOUT) sheets_slow_total++;   // v1.24: verstuurd, antwoord te laat
+  else if (sheets_last_code != 200 && sheets_last_code != 302 && sheets_last_code != 303) sheets_fail_total++;
   Serial.printf("[Sheets] POST -> HTTP %d (%lu ms, %u fouten sinds boot)\n", sheets_last_code, sheets_last_ms, (unsigned)sheets_fail_total);
 }
 // ============== CRASH-LOG (NVS namespace "crash-log") ==============
@@ -1838,6 +1852,23 @@ static long plxUptime(const String &b) {
   long sec = g[n - 3] * 3600L + g[n - 2] * 60L + g[n - 1];        // u:mm:ss
   if (n >= 4) sec += g[n - 4] * 86400L;                           // dagen ervoor
   return sec;
+}
+
+// v1.24: herstart van de Proliphix tellen. Opstartmoment = klok van de Proliphix - uptime (beide uit de
+// detaillezing). Later dan het bewaarde moment + 10 min = nieuwe herstart. Geen mail, enkel NVS + /advanced.
+void plxCountRestart() {
+  if (plx_clock <= 1000000000L || plx_uptime < 0) return;          // klok of uptime onbekend
+  long boot = plx_clock - plx_uptime;
+  if (plx_rb_last == 0) {                                          // eerste keer: beginpunt vastleggen, niet tellen
+    plx_rb_last = boot; plx_rb_since = plx_clock;
+  } else if (boot > plx_rb_last + 600L) {
+    plx_rb_count++; plx_rb_last = boot;
+    Serial.printf("[PLX] herstart gedetecteerd (#%u)\n", (unsigned)plx_rb_count);
+  } else return;
+  Preferences pr;
+  if (pr.begin("sjalay-cfg", false)) {
+    pr.putUInt("plx_rb", plx_rb_count); pr.putLong("plx_rbt", plx_rb_last); pr.putLong("plx_rbs", plx_rb_since); pr.end();
+  }
 }
 
 void pollProliphix() {
@@ -1973,6 +2004,7 @@ void pollProliphix() {
       snprintf(k, sizeof(k), "OID4.4.1.4.%d.%d", c + 1, q + 1); plx_pheat[c][q]  = plxVal(resp, k, v) ? v : -1;
     }
     plx_det_at = millis();
+    plxCountRestart();   // v1.24
     plx_sd_need = 2;   // v1.18e: daarna de verhuurperiodes (2 x 10 vakjes, de volgende minuten)
     Serial.printf("[PLX] details gelezen (%u tekens)\n", (unsigned)resp.length());
   }
@@ -2015,10 +2047,10 @@ String plxJsonPart() {
   if (plx_det_at && plx_clock > 0) o += (long)(plx_clock + (long)((millis() - plx_det_at) / 1000UL)); else o += "null";
   uint16_t al = 0;
   unsigned long since = plx_last_ok ? millis() - plx_last_ok : millis() - boot_millis;
-  if (since > 3600000UL) al |= 1;                                   // 1: geen antwoord > 1 u
+  if (since > 600000UL) al |= 1;                                    // 1: geen antwoord > 10 min (v1.24, was 1 u)
   if (plx_det_at && plx_alarm[0] == 3) al |= 2;                     // 2: laag-temperatuuralarm van de Proliphix
   if (f && plx_mode == 1) al |= 4;                                  // 4: Proliphix staat op Off (geen vorstbeveiliging!)
-  if (plx_det_at && plx_uptime >= 0 && plx_uptime + (long)((millis() - plx_det_at) / 1000UL) < 3600L) al |= 16;   // 16: herstart < 1 u geleden
+  // v1.24: bit 16 (herstart) niet meer: herstarts worden enkel geteld in NVS (plxCountRestart)
   if (f && plx_sbst == 2) al |= 32;                                 // 32: hold actief (herinnering na enkele dagen)
   o += ",\"plx_al\":"; o += al;
   return o;   // v1.18h: dsk staat nu bij de temperaturen in getJSON()
@@ -2195,7 +2227,8 @@ String getJSON() {
   snprintf(b, sizeof(b), ",\"h\":%d", dew_alert ? 1 : 0); out += b;
   out += plxJsonPart();
   // 3. andere temperaturen en klimaat: kelder, DHT22, vocht, dauwpunt
-  snprintf(b, sizeof(b), ",\"E\":%s,\"e\":%s,\"f\":%s,\"g\":%.1f", E_s, e_s, f_s, dew); out += b;
+  snprintf(b, sizeof(b), ",\"E\":%s,\"e\":%s,\"f\":%s", E_s, e_s, f_s); out += b;
+  if (dew_valid) { snprintf(b, sizeof(b), ",\"g\":%.1f", dew); out += b; } else out += ",\"g\":null";   // v1.24
   // 4. sanitair warm water: boiler, SWW set, SWW pomp, SWW-aanvoer
   snprintf(b, sizeof(b), ",\"k\":%.1f,\"j\":%d,\"i\":%d,\"G\":%s", temp_boiler, boiler_setpoint, sww_on ? 1 : 0, G_s); out += b;
   // 5. energie (P1)
@@ -2281,6 +2314,9 @@ void loadConfigFromNVS() {
   { String t = preferences.getString("plx_ip", ""); strlcpy(plx_ip, t.c_str(), sizeof(plx_ip)); }
   { String t = preferences.getString("plx_user", "admin"); strlcpy(plx_user, t.c_str(), sizeof(plx_user)); }
   { String t = preferences.getString("plx_pass", ""); strlcpy(plx_pass, t.c_str(), sizeof(plx_pass)); }
+  plx_rb_count = preferences.getUInt("plx_rb", 0);   // v1.24
+  plx_rb_last  = preferences.getLong("plx_rbt", 0);
+  plx_rb_since = preferences.getLong("plx_rbs", 0);
 }
 
 void loadPixelConfigFromNVS() {
@@ -2548,6 +2584,14 @@ void writePlxDetails(AsyncResponseStream *p) {
     p->printf("<tr><td class=\"label\">Uptime<br><span style=\"font-size:11px;color:#888;\">kort = recente herstart (stroomonderbreking?)</span></td>"
       "<td class=\"value\" colspan=\"2\">%ld d %ld u %ld min</td></tr>", u / 86400L, (u % 86400L) / 3600L, (u % 3600L) / 60L);
   }
+  if (plx_rb_since > 0) {   // v1.24: herstarts geteld in NVS (geen mail meer)
+    time_t ts = (time_t)plx_rb_since, tl = (time_t)plx_rb_last; struct tm a, c; gmtime_r(&ts, &a); gmtime_r(&tl, &c);
+    char last[32];
+    if (plx_rb_count) snprintf(last, sizeof(last), ", laatste %02d/%02d %02d:%02d", c.tm_mday, c.tm_mon + 1, c.tm_hour, c.tm_min);
+    else last[0] = 0;
+    p->printf("<tr><td class=\"label\">Herstarts<br><span style=\"font-size:11px;color:#888;\">geteld bij de detaillezing, geen mail</span></td>"
+      "<td class=\"value\" colspan=\"2\">%u sinds %02d/%02d/%04d%s</td></tr>", (unsigned)plx_rb_count, a.tm_mday, a.tm_mon + 1, a.tm_year + 1900, last);
+  }
   { static const char* const MODE[] = { "?", "Off", "Heat", "Cool", "Auto" };
     static const char* const HV[]   = { "?", "opstarten", "uit", "verwarmt", "verwarmt (trap 2)", "verwarmt (trap 3)", "koelt", "koelt (trap 2)", "wacht", "relais resetten" };
     static const char* const PER[]  = { "?", "ochtend", "dag", "avond", "nacht", "hold", "override" };
@@ -2767,7 +2811,7 @@ void handleStatus(AsyncWebServerRequest *request) {
     }
     // dauwpunt (uit de DHT22)
     p->printf("<tr><td class=\"label\">Dauwpunt<br><span style=\"font-size:11px;color:#888;\">uit DHT22</span></td><td class=\"value\" id=\"v-dp\">%s</td><td class=\"value\">&ndash;</td><td class=\"value\"></td></tr>",
-      (dht_ok && !isnan(humi)) ? (String(dew, 1) + " &deg;C").c_str() : "n.v.t.");
+      dew_valid ? (String(dew, 1) + " &deg;C").c_str() : (dew_enabled ? "onbekend &mdash; beveiliging gepauzeerd" : "n.v.t."));
     // melding
     if (plxActive())
       p->print("<tr><td class=\"label\">Melding</td><td class=\"value\" id=\"v-tm\" colspan=\"3\" style=\"color:#666;\">Verwarming via Proliphix &mdash; eigen sensoren enkel ter info</td></tr>");
@@ -3002,7 +3046,7 @@ void handleStatus(AsyncWebServerRequest *request) {
   p->printf("<tr><td class=\"label\">DS18B20 gevonden</td><td class=\"value\" id=\"v-dsc\" colspan=\"2\">%d %s</td></tr>",
     ds_count, ds_count == 0 ? "(RoomSense niet aangesloten?)" : "");
   p->printf("<tr><td class=\"label\">DS18B20 mislukte lezingen</td><td class=\"value\" colspan=\"2\">%u (sinds boot)</td></tr>", (unsigned)ds_fail_total);
-  p->printf("<tr><td class=\"label\">Google-POST fouten</td><td class=\"value\" colspan=\"2\">%u (laatste duur %lu ms)</td></tr>", (unsigned)sheets_fail_total, sheets_last_ms);
+  p->printf("<tr><td class=\"label\">Google-POST fouten<br><span style=\"font-size:11px;color:#888;\">te laat = verstuurd, antwoord na 10 s</span></td><td class=\"value\" colspan=\"2\">%u &middot; te laat %u (laatste duur %lu ms)</td></tr>", (unsigned)sheets_fail_total, (unsigned)sheets_slow_total, sheets_last_ms);
   p->printf("<tr><td class=\"label\">Firmware</td><td class=\"value\" colspan=\"2\">v%s</td></tr>", VH_VERSION);
   p->print("</table>");
 

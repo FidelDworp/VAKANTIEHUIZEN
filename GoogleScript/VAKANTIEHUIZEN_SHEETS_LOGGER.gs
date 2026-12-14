@@ -1,5 +1,5 @@
 // ============================================================
-// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER — Google Apps Script v1.9 (11 dec 2026)
+// VAKANTIEHUIZEN (SJALAY / YSERMONDE) CONTROLLER DATA LOGGER — Google Apps Script v1.10 (14 dec 2026)
 // Ontvangt de JSON van de vakantiehuis-controllers (één sketch voor Sjalay en Ysermonde) en logt
 // naar ÉÉN Sheet, tabblad "Data", voor alle huizen. Huisfilter: keuzelijst in B1.
 // Waarschuwingsmails per huis: vorst (kamer/boiler/kelder), "geen data", Proliphix (Ysermonde).
@@ -11,6 +11,9 @@
 //
 // Kolommen: tabel COLUMNS hieronder, in dezelfde groepsvolgorde als /json (sketch v1.22+).
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md in de repo VAKANTIEHUIZEN.
+//   v1.10: mail "DHT22 uitgevallen" (key B = mislukte lezingen op rij, > 15 min) en "DHT22 meet weer";
+//          geen mail meer bij een herstart van de Proliphix (sketch v1.24 telt die in NVS);
+//          "Proliphix antwoordt niet" al na 10 min (sketch v1.24).
 //   v1.9: nieuwe kolomvolgorde, essentie eerst: verwarming living, andere temperaturen en klimaat, SWW,
 //         energie, verlichting, P1-details, diagnose. Hernoemd: Ketelpomp -> CV-aanvoer, Retour -> SWW-aanvoer,
 //         DS kamer -> Kamer DS. "DS count" weg (schuift achteraan buiten de tabel, data blijft).
@@ -35,7 +38,7 @@ const HEADER_ROWS = 2;      // Rij 1 = keuzelijst (B1) + titel (D1), Rij 2 = kol
 const SHEET_NAME  = "Data"; // naam van het tabblad met de logrijen
 const FILTER_CELL = "B1";   // keuzelijst huisfilter (boven de kolom "Huis"; v1.9, was C1)
 const ROOM_COL    = 2;      // kolom B = Huis (room-naam van de controller; v1.9, was C)
-const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.9";
+const TITLE       = "VAKANTIEHUIZEN CONTROLLER DATA LOGGER v1.10";
 // ============================================================
 
 // null/undefined (ongeldige of ontbrekende meting) -> lege cel; anders de waarde (0 blijft 0)
@@ -195,6 +198,7 @@ function doPost(e) {
     // vorstalarm per mail; een fout hier mag het loggen nooit stoppen
     try { vorstAlarm_(data); } catch (err) { Logger.log("Alarm fout: " + err); }
     try { plxAlarm_(data); } catch (err) { Logger.log("Proliphix-alarm fout: " + err); }
+    try { dhtAlarm_(data); } catch (err) { Logger.log("DHT-alarm fout: " + err); }
 
     // MAX_ROWS bewaking: verwijder oudste datarij als limiet overschreden
     if (sheet.getLastRow() - HEADER_ROWS > MAX_ROWS) {
@@ -390,23 +394,56 @@ function vorstAlarm_(data) {
   }
 }
 
+// ---------- 1a) DHT22 uitgevallen (v1.10) ----------
+// B = mislukte DHT22-lezingen op rij; de controller leest ±elke 5 s -> 180 = ±15 min.
+const DHT_FAIL_ON = 180;
+function dhtAlarm_(data) {
+  const b = alarmNum_(data.B);
+  if (b === null) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const now = Date.now();
+    const house = String(data.room || '?');
+    const rk = roomKey_(house) + '_';
+    const active = props.getProperty(rk + 'al_dht') === '1';
+    const last = Number(props.getProperty(rk + 'last_dht') || 0);
+    if (b >= DHT_FAIL_ON) {
+      if (!active || (now - last) >= ALARM_PAUSE_H * 3600 * 1000) {
+        alarmSend_('⚠️ ' + house + ': DHT22 uitgevallen',
+          'De DHT22 (vocht en dauwpunt) geeft al ' + Math.round(b * 5 / 60) + ' minuten geen geldige meting (' + b + ' fouten op rij). ' +
+          'De dauwpuntbeveiliging is gepauzeerd; de verwarming regelt verder op het gewone setpoint. ' +
+          'Oplossing: de RJ45 aan de RoomSense uit- en insteken (spanning even weg), of de sensor vervangen.\n\nTijdstip: ' + alarmNow_() +
+          '\nVolgende mail voor dit alarm na ' + ALARM_PAUSE_H + ' uur.');
+        props.setProperty(rk + 'al_dht', '1');
+        props.setProperty(rk + 'last_dht', String(now));
+      }
+    } else if (b === 0 && active) {
+      alarmSend_('✅ ' + house + ': DHT22 meet weer', 'De DHT22 geeft weer geldige metingen.\n\nTijdstip: ' + alarmNow_());
+      props.deleteProperty(rk + 'al_dht');
+      props.deleteProperty(rk + 'last_dht');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // ---------- 1b) Proliphix-thermostaat (enkel als de POST plx_al bevat) ----------
-// plx_al bits (sketch v1.18f): 1 geen antwoord > 1 u, 2 laag-temperatuuralarm, 4 Off, 16 herstart < 1 u, 32 hold.
+// plx_al bits (sketch v1.18f/v1.24): 1 geen antwoord > 10 min, 2 laag-temperatuuralarm, 4 Off, 32 hold (16 herstart: niet meer sinds v1.24).
 const PLX_CLOCK_MAX_MIN = 10;   // klok meer dan zoveel minuten fout -> mail
 const PLX_HOLD_DAYS     = 3;    // hold langer dan zoveel dagen -> herinnering (daarna elke 24 u)
 const PLX_EVENTS = [
   { id: 'plx_nores', bit: 1,  repeatH: ALARM_PAUSE_H,
-    on: 'Proliphix antwoordt niet', onTxt: 'De controller krijgt al meer dan een uur geen antwoord van de Proliphix-thermostaat (netwerk, stroom of toestel?). De Proliphix regelt zelf verder als hij nog stroom heeft.',
+    on: 'Proliphix antwoordt niet', onTxt: 'De controller krijgt al meer dan 10 minuten geen antwoord van de Proliphix-thermostaat (netwerk, stroom of toestel?). De Proliphix regelt zelf verder als hij nog stroom heeft.',
     off: 'Proliphix antwoordt weer', offTxt: 'De Proliphix-thermostaat antwoordt weer.' },
   { id: 'plx_low',   bit: 2,  repeatH: ALARM_PAUSE_H,
     on: 'Proliphix: laag-temperatuuralarm', onTxt: 'De Proliphix meldt een laag-temperatuuralarm (onder zijn ingestelde grens): vorstgevaar.',
     off: 'Proliphix: laag-temperatuuralarm voorbij', offTxt: 'Het laag-temperatuuralarm van de Proliphix is voorbij.' },
   { id: 'plx_off',   bit: 4,  repeatH: ALARM_PAUSE_H,
     on: 'Proliphix staat op OFF', onTxt: 'De Proliphix staat op Off: er is GEEN vorstbeveiliging. Zet hem terug op Heat (webpagina van de Proliphix, Status & Control).',
-    off: 'Proliphix staat weer op Heat', offTxt: 'De Proliphix staat niet meer op Off.' },
-  { id: 'plx_boot',  bit: 16, repeatH: 0,
-    on: 'Proliphix is herstart', onTxt: 'De Proliphix is minder dan een uur geleden herstart: mogelijk een stroomonderbreking in het huis. Kijk na of zijn klok en schema nog kloppen (/advanced -> Proliphix-details).',
-    off: null, offTxt: null }
+    off: 'Proliphix staat weer op Heat', offTxt: 'De Proliphix staat niet meer op Off.' }
+  // v1.10: geen mail meer bij een herstart (bit 16): de controller telt herstarts in NVS (/advanced)
 ];
 function plxAlarm_(data) {
   if (data.plx_al === undefined || data.plx_al === null) return;
