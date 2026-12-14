@@ -170,6 +170,8 @@ Volgend bezoek, één ding tegelijk, daarna telkens enkele dagen kijken:
 
 - [ ] **Netwerkkabel meebrengen** (kort, ±0,5 m) voor de Raspberry Pi ↔ LAN-poort van de MR600 (zie B2).
 - [ ] **Reserve-DHT22 meebrengen** (er was er geen bij op 12/12).
+- [ ] **Dauwpuntbeveiliging weer AAN** in `/settings` zodra de DHT22 weer meet (14/12 uitgezet door Filip: de DHT22 viel uit om ±03:10 en de beveiliging rekende met een verouderd dauwpunt → setpoint 7,2 °C).
+- [ ] **DHT22 terug aan de praat:** RJ45 aan de RoomSense uit/in, of de sensor vervangen. 12–14/12: met de nieuwe voeding (5 V/2 A, geen brownouts meer) hield hij het ±37 u vol, daarna weer vast → waarschijnlijk de sensor zelf.
 - [ ] **Shelly Plug** op de voeding van de controller (Wi-Fi op de 4G-router) → meteen een power cycle: komt de DHT22 terug?
 - [ ] **Meten** (multimeter, mini-scoop single shot, trigger onder ± 3,2 V): 5 V aan de devkit, vóór en ná de 5V-PTC, 3,3 V aan de DHT-pin, onder normale belasting (Wi-Fi, relais aan/uit).
 - [ ] **Zwaardere voeding** plaatsen (B3).
