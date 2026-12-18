@@ -31,7 +31,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 - **Les DS18B20:** namen/rollen hingen aan het volgnummer; herscan nummerde opnieuw → verwisseld (opgelost in v1.23). Herbenoemen enkel op adres, nooit op gevoel (zie SJALAY §B5).
 - **Les OTA:** op 11/12 per vergissing de VAKANTIEHUIZEN-bin op de **B&B** (ROOM-controller, `192.168.0.75`) gezet → AP-modus, offline. Herstel thuis via USB met de Arduino IDE (to-do 2a in de ROOM-overdracht). Daarom **v1.24: OTA-controle op de juiste sketch**.
 - **Open:** (1) ~~rijen vóór 10/12 verdwenen~~ → door Filip zelf gewist (12/12), minder ballast voor de grafieken. (2) Teller **POST-fouten** loopt bij beide controllers op (Sjalay 0 → 61 in één nacht): af en toe gaat een rij verloren; nog te onderzoeken.
-- Ysermonde-bord (thuis, `192.168.0.90`): Proliphix via publiek IP:8090 werkt; vóór vertrek vast IP leegmaken (YSERMONDE §5).
+- Ysermonde: geïnstalleerd 18/12 (`192.168.20.10`, P1 + Proliphix lokaal, port forward 8080 getest). Montage 19/12, zie YSERMONDE §6.
 
 **Gesprek afgesloten 28/11:** Sjalay op v1.17 (terugzetten getest), Ysermonde-bord op v1.16 (v1.17 mag erop), configbestanden in `bin/`, `docs/CONTROLLER_VERVANGEN.md` (browserflash nog niet getest met een reservebord). Dezelfde functies (config bewaren/terugzetten, netwerklessen, vervangprocedure) zitten in de ROOM-sketch v3.12/v3.13 (repo ESP32C6_ROOMS).
 
@@ -39,7 +39,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 | Versie | Inhoud | Status |
 |---|---|---|
-| **v1.15** | **Login en beveiliging** voor port forwarding (TECHNIEK §10) | 27/11 op het Ysermonde-bord: login werkt op het eigen netwerk; test van buitenaf ter plaatse (YSERMONDE §5 stap 13) |
+| **v1.15** | **Login en beveiliging** voor port forwarding (TECHNIEK §10) | 27/11 op het Ysermonde-bord: login werkt op het eigen netwerk; van buitenaf getest 18/12 (YSERMONDE §4) |
 | v1.16 | **Config-export** `/config.json` (zie §3b) | 28/11 in beide huizen, configbestanden in `bin/` |
 | v1.17 | **Config terugzetten** (`/settings` → Terugzetten) | 28/11 getest op de Sjalay (lampnaam hersteld) |
 | **v1.18** | **Proliphix-koppeling Ysermonde**: verwarming bedienen via de web-API van de thermostaat i.p.v. relais ([PROLIPHIX](PROLIPHIX.md)) | ✅ 29/11 getest (setpoint 14 °C en terug naar schema werken) |
@@ -82,7 +82,7 @@ Doel: bij een defecte controller de vervanger snel en juist instellen (Shelly-IP
 
 ## 4. Open punten per huis
 
-- **Ysermonde:** ingebruikname volgens [YSERMONDE §5](YSERMONDE.md#5-checklist-ingebruikname) (eerst vast IP en P1-IP leegmaken vóór vertrek; ter plaatse subnet naar 192.168.20.x). **Claude haalt die checklist boven zodra Filip in Ysermonde is.**
+- **Ysermonde:** ingebruikname afgerond 18/12 ✅. Adressen en port forwarding: [YSERMONDE §4](YSERMONDE.md#4-netwerk-stand-1812); problemen: §5; montage en open punten: §6.
 - **Sjalay:** volgend bezoek volgens [SJALAY §B4](SJALAY.md#b4-openstaande-punten-ter-plaatse): **netwerkkabel voor de Pi**, **reserve-DHT22**, Shelly Plug, meten, zwaardere voeding, CV AAN-kant testen, SCD41, DS18B20's afwerken.
 - **Apple Home of Google Home (als het er ooit komt):** elk element als **apart toestel met eigen naam**, niet als onderdeel van één samengesteld toestel (afspraak FiDel 9/12, Zarlar).
 

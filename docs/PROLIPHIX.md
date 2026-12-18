@@ -92,7 +92,7 @@ Verwacht antwoord, bijvoorbeeld: `OID4.1.13=684&OID4.1.5=680&OID4.1.2=2&OID4.1.9
 2. `/settings`: Verwarming via **Proliphix**, IP, gebruiker, wachtwoord → Opslaan.
    - **Thuis** (bord in Zarlardinge): het **publieke IP** van Ysermonde (poort 80 staat open). Lezen en setpoint werken dan over het internet.
    - ⚠️ **Zolang het publieke IP ingevuld staat: geen configbestand exporteren naar de repo** (het IP staat dan in het bestand). Na de test, of vóór vertrek: IP vervangen door `192.168.20.30`.
-   - **Ter plaatse:** `192.168.20.30` (na YSERMONDE §5 stap 4–5).
+   - **Ter plaatse:** `192.168.20.30` (zie YSERMONDE §4).
 3. `/advanced` → rij **Proliphix**: "volgt schema", OK-teller loopt elke minuut op. Landingspagina: temperatuur = die van de Proliphix.
 4. Schuiver op bv. 8 °C → na een paar s "tijdelijk aangepast" + knop "terug naar schema"; op de Proliphix-webpagina staat het setpoint ook op 8 °C (Override).
 5. **Terug naar schema** → status "volgt schema", setpoint terug op dat van het schema (5 °C).
