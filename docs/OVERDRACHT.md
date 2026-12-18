@@ -59,8 +59,8 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.25** | **Landingspagina taalloos:** energiekaart (vermogen in kleur, gasvlam, vandaag/gisteren per datum) + symbolen-schemaregel Proliphix | 18/12 geschreven; OTA + test (vooral Ysermonde) |
 | **v1.26** | Schemaregel Proliphix **in de verwarmingskaart** + decimale komma | 18/12 geschreven; OTA + test |
 | v1.27 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
-| v1.27 | SCD41: CO2 tonen en loggen (key `H`) | later |
-| v1.28 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.27 |
+| v1.28 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.29 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.28 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)
