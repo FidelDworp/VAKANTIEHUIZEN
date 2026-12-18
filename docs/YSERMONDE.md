@@ -68,6 +68,15 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 
 **Port forwarding** pas na v1.15 (login): lokaal IP `192.168.20.10`, een niet-standaard externe poort (bv. 8080; **niet 80**, die gebruikt de Proliphix nu (test 29/11); ook niet 25/53/135/137/139/161/162/445/1080) → interne poort 80, TCP.
 
+## 4b. Stand na de installatie (18/12/2026)
+
+- **Controller in Ysermonde geïnstalleerd** (v1.24), vast IP **`192.168.20.10`** (`http://192.168.20.10/`, mDNS `ysermonde.local`). Config: `bin/Ysermonde_config_2026-12-18.json`.
+- **Proliphix** `192.168.20.30` (vast, op het toestel zelf ingesteld), controller leest hem **lokaal** (`192.168.20.30:80`), niet meer via het publieke IP. Port forward 8090 → `.30:80` blijft voor toegang van buitenaf.
+- **HomeWizard P1-dongle** `192.168.20.217` (DHCP, in Mijn Telenet als **"Home 4a:a1:08"**, MAC `5C:2F:AF:4A:A1:08`). Kan geen vast IP krijgen: na een modemherstart kan het adres veranderen → bij "P1 geen antwoord" opnieuw opzoeken en in `/settings` aanpassen. Fluvius-meter SMR 5.0, 3 fasen, gas gekoppeld, geen watermeter, geen teller lange stroomonderbrekingen.
+- Toestellen met een vast IP (controller, Proliphix) staan vaak **niet** in Mijn Telenet → Verbonden toestellen; dat is normaal.
+- **Lessen 18/12:** (1) de Proliphix was 's middags onbereikbaar omdat de **modem** hing (geen Wi-Fi); modem herstarten loste het op. (2) Bij de eerste instelling kreeg de controller per vergissing het vaste IP van de Proliphix (`.30`) → IP-conflict; gecorrigeerd naar `.10`. (3) Herstarts van de Proliphix: 14 geteld van 14/12 tot 18/12 (±4 per dag), geen mails meer (v1.24).
+- Nog te doen: port forward voor de controller (bv. extern 8080 → `.10:80`) als toegang van buitenaf gewenst is.
+
 ## 5. Checklist ingebruikname
 
 **Vóór vertrek (thuis)**

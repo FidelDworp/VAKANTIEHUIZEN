@@ -20,7 +20,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 
 | | Sjalay | Ysermonde |
 |---|---|---|
-| Firmware | **v1.23** (11/12) | **v1.23** (11/12, bord thuis) |
+| Firmware | **v1.24** (14/12) | **v1.24** (14/12; **geïnstalleerd in Ysermonde 18/12**, `192.168.20.10`) |
 | Stabiliteit | v1.14: 44 u zonder herstart; v1.14d: eerste rijen OK | 24 u zonder herstart (26→27/11) |
 | Bijzonder | 5 DS18B20's (tabel in [SJALAY §B5](SJALAY.md#b5-ds18b20-sensoren-vanaf-11122026)); DHT22 loopt af en toe vast (laatst 11/12 23:37, RJ45 herplugd 12/12 09:42), zie SJALAY §B4; Raspberry Pi = Tailscale subnet router (SJALAY §B2) | **verwarming via Proliphix** (v1.18, [PROLIPHIX](PROLIPHIX.md)); RoomSense aangesloten (DS, DHT, LDR, PIR); netwerk al op 192.168.20.x (30/11) |
 
