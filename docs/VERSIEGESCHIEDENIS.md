@@ -4,6 +4,9 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.29 (18dec26) — verbruik per dag echt bewaard
+- Fout uit v1.25: `p1DayTick()` schreef met de globale `preferences` terwijl die gesloten was (de sketch opent NVS per gebruik met begin/end). De schrijfacties mislukten zonder melding: na een herstart begon "vandaag" opnieuw op 0 en was "gisteren" weg. Nu met een eigen `Preferences` + begin/end, zoals de herstartteller van de Proliphix. Gezien doordat `en_*` ontbrak in de config-export.
+
 ### v1.28 (18dec26) — symbolen ook in `/advanced`
 - **Weekschema Proliphix:** koppen 🌅 Ochtend · ☀️ Dag · 🌆 Avond · 🌙 Nacht; temperaturen als `18°` / `18,5°` (was `18.0 °C`); huidig blok (oranje) krijgt ✋ bij een aanpassing of 🔒 bij hold; het volgende blok krijgt ⏭ (zelfde berekening als de landingspagina). Dagtypes blijven tekst (In/Out/Away).
 - **Groepstitels:** 🔥 Verwarming, 🚿 SWW boiler, 💡 Verlichting, ⚡ Energie (P1-meter). 🛏 Bed-modus; pixel 0-modus 🔄 AUTO / ✋ MANUEEL, zoals de knoppen op de landingspagina.

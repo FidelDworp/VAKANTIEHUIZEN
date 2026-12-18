@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.28 — 18 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.29 — 18 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,9 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.28: /advanced met dezelfde symbolen als de landingspagina: weekschema van de Proliphix
+// Huidige versie v1.29: verbruik per dag (v1.25) wordt nu echt in NVS bewaard (eigen begin/end; de globale
+//   preferences is buiten setup en handlers gesloten). Zonder deze fix begon "vandaag" na elke herstart op 0.
+// v1.28: /advanced met dezelfde symbolen als de landingspagina: weekschema van de Proliphix
 //   (🌅 ☀️ 🌆 🌙 in de koppen, temperaturen als 18° / 18,5°, huidig blok met ✋/🔒, volgend blok met ⏭),
 //   groepstitels 🔥 Verwarming, 🚿 SWW, 💡 Verlichting, ⚡ Energie, 🛏 Bed-modus, pixel 0 🔄 AUTO / ✋ MANUEEL.
 // v1.27: begintijd van het volgende schemablok werd afgekapt in /json (buffer 24 tekens:
@@ -169,7 +171,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.28"
+#define VH_VERSION "1.29"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -2244,10 +2246,14 @@ void p1DayTick() {
     bool yest = p1DaysOf(today) - p1DaysOf(en_day) == 1;
     en_yi = yest ? imp - en_i0 : NAN;
     en_yg = yest ? p1.gas - en_g0 : NAN;
-    preferences.putFloat("en_yi", en_yi); preferences.putFloat("en_yg", en_yg);
   }
   en_day = today; en_i0 = imp; en_g0 = p1.gas;
-  preferences.putInt("en_day", en_day); preferences.putFloat("en_i0", en_i0); preferences.putFloat("en_g0", en_g0);
+  Preferences pr;   // v1.29: eigen begin/end (de globale preferences is hier gesloten)
+  if (pr.begin("sjalay-cfg", false)) {
+    pr.putFloat("en_yi", en_yi); pr.putFloat("en_yg", en_yg);
+    pr.putInt("en_day", en_day); pr.putFloat("en_i0", en_i0); pr.putFloat("en_g0", en_g0);
+    pr.end();
+  }
   Serial.printf("[P1] nieuwe dag %06ld: %.3f kWh, %.3f m3\n", (long)en_day, en_i0, en_g0);
 }
 
