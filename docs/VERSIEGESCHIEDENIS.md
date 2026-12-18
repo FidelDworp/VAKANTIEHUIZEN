@@ -4,6 +4,9 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.27 (18dec26) — begintijd volgend schemablok juist
+- Fout uit v1.25: `plx_np` en `plx_nt` werden samen in een buffer van 24 tekens geschreven; bij een begintijd van 4 cijfers vielen de laatste cijfers weg (1380 → 13: "0:13" i.p.v. "23:00"). Nu apart. Het blok en het setpoint waren wel juist.
+
 ### v1.26 (18dec26) — schemaregel in de verwarmingskaart
 - De symboolregel van de Proliphix (v1.25) staat nu **in de verwarmingskaart**, tussen de grote temperatuur en de schuif, in de kaartkleur. Stond eerst los tussen de verwarmings- en de energiekaart.
 - Temperaturen op de landingspagina met **decimale komma** (21,2°), zoals de energiekaart.

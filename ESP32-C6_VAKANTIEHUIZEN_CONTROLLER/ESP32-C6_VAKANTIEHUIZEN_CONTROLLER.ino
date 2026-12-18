@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.26 — 18 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.27 — 18 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,9 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.26: schemaregel van de Proliphix staat nu in de verwarmingskaart (tussen temperatuur
+// Huidige versie v1.27: begintijd van het volgende schemablok werd afgekapt in /json (buffer 24 tekens:
+//   1380 -> 13, getoond als 0:13 i.p.v. 23:00). Nu apart weggeschreven.
+// v1.26: schemaregel van de Proliphix staat nu in de verwarmingskaart (tussen temperatuur
 //   en schuif), in de kaartkleur; temperaturen op de landingspagina met decimale komma (21,2°).
 // v1.25: landingspagina taalloos. Energiekaart in twee helften: stroom (W in groen/oranje/rood)
 //   en gas (vlam in kleur als het gas brandt), elk met het verbruik van vandaag en gisteren (dagwissel volgens
@@ -164,7 +166,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.26"
+#define VH_VERSION "1.27"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -2107,7 +2109,8 @@ String plxJsonPart() {
   o += ",\"plx_pr\":"; o += f ? plx_period : 0;
   { int np, nt; float ns;
     if (f && plx_sbst != 2 && plxNextPeriod(np, nt, ns)) {
-      snprintf(b, sizeof(b), ",\"plx_np\":%d,\"plx_nt\":%d", np, nt); o += b;
+      snprintf(b, sizeof(b), ",\"plx_np\":%d", np); o += b;   // v1.27: apart (samen paste niet in b[24])
+      snprintf(b, sizeof(b), ",\"plx_nt\":%d", nt); o += b;
       snprintf(b, sizeof(b), ",\"plx_ns\":%.1f", ns); o += b;
     } else o += ",\"plx_np\":0";
   }
