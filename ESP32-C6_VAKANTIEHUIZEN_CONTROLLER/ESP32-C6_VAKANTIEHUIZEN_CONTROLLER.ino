@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.25 — 18 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.26 — 18 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,9 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.25: landingspagina taalloos. Energiekaart in twee helften: stroom (W in groen/oranje/rood)
+// Huidige versie v1.26: schemaregel van de Proliphix staat nu in de verwarmingskaart (tussen temperatuur
+//   en schuif), in de kaartkleur; temperaturen op de landingspagina met decimale komma (21,2°).
+// v1.25: landingspagina taalloos. Energiekaart in twee helften: stroom (W in groen/oranje/rood)
 //   en gas (vlam in kleur als het gas brandt), elk met het verbruik van vandaag en gisteren (dagwissel volgens
 //   de klok van de digitale meter, beginstanden in NVS). Met Proliphix: schemaregel met symbolen
 //   (huidig blok + setpoint, volgende blok + begintijd + setpoint), knop "terug naar schema" = ↩.
@@ -162,7 +164,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.25"
+#define VH_VERSION "1.26"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1801,6 +1803,8 @@ uint32_t getCrashCount() {
 // Lezen: POST /get "OID4.1.13=&...", antwoord "OID4.1.13=684&...". Schrijven: POST /pdp "OID4.1.5=680&submit=Submit".
 // HTTP Basic-login. Temperaturen altijd in tiende graden Fahrenheit. Alles vanuit loop(), nooit vanuit een webhandler.
 int plxC2F10(float c) { return (int)lroundf(c * 18.0f + 320.0f); }
+// v1.26: temperatuur voor de landingspagina, met decimale komma ("21,2&deg;")
+String degComma(float v) { String t = String(v, 1); t.replace(".", ","); return t + "&deg;"; }
 float plxF102C(int f) { return ((float)f / 10.0f - 32.0f) / 1.8f; }
 
 // Eén POST; bij 401 één keer opnieuw (de Proliphix vraagt 20 min na de laatste toegang opnieuw de login).
@@ -2527,7 +2531,7 @@ void handleLanding(AsyncWebServerRequest *request) {
     ".egrid .yv{font-size:14px;color:#999;}"
     ".egrid .pw{font-size:30px;font-weight:bold;}"
     ".icring.off{filter:grayscale(1) opacity(.45);}"
-    ".plxl{margin:-6px 0 16px;text-align:center;font-size:17px;color:#555;}"
+    ".plxl{margin:-6px 0 12px;text-align:center;font-size:17px;color:#e05c00;}"   // v1.26: in de verwarmingskaart
     ".plxl button{margin-left:8px;border:1px solid #ccc;background:#fff;border-radius:14px;padding:3px 12px;font-size:17px;cursor:pointer;}"
     ".gearwrap a{font-size:26px;text-decoration:none;opacity:.5;}"
     "</style></head><body>");
@@ -2570,17 +2574,14 @@ void handleLanding(AsyncWebServerRequest *request) {
   // "(-> X°)" tussen haakjes met spatie ervoor - live bijgewerkt tijdens het schuiven en
   // nadien gesynchroniseerd met de echte effectieve setpoint via /json.
   p->printf("<div class=\"card heat\"%s><div class=\"icring%s\" id=\"ic-heat\">&#128293;</div>"
-    "<div class=\"big\"><span id=\"v-rt\">%s</span><span class=\"soll\" id=\"v-heff-t\"> (&rarr; %d&deg;)</span></div>"
-    "<form action=\"/set_setpoint\" method=\"get\" onsubmit=\"event.preventDefault();\">"
-    "<input type=\"range\" id=\"sl-hsp\" min=\"%d\" max=\"30\" value=\"%d\" "
-    "oninput=\"document.getElementById('v-heff-t').textContent=' (\xe2\x86\x92 '+this.value+'\xc2\xb0)'\" "
-    "onchange=\"setVal('/set_setpoint',this.value)\"></form></div>",
+    "<div class=\"big\"><span id=\"v-rt\">%s</span><span class=\"soll\" id=\"v-heff-t\"> (&rarr; %d&deg;)</span></div>",
     feat_heat ? "" : " style=\"display:none\"",   // v1.12
     heating_on ? " active" : "",
-    plxActive() ? ((plxFresh() && !isnan(plx_t)) ? (String(plx_t, 1) + "&deg;").c_str() : "n.v.t.")
-                : (room_temp_reliable ? (String(room_temp, 1) + "&deg;").c_str() : "n.v.t."),
-    (int)round(effective_setpoint), heat_min, heating_setpoint);
+    plxActive() ? ((plxFresh() && !isnan(plx_t)) ? degComma(plx_t).c_str() : "n.v.t.")
+                : (room_temp_reliable ? degComma(room_temp).c_str() : "n.v.t."),
+    (int)round(effective_setpoint));
   // v1.18: Proliphix: statusregel + "terug naar schema" (knop enkel zichtbaar bij een aanpassing)
+  // v1.26: binnen de verwarmingskaart, tussen de temperatuur en de schuif
   if (plxActive()) {
     // v1.25: taalloze schemaregel (huidig blok + setpoint, volgend blok + begintijd + setpoint), ingevuld door refresh()
     p->printf("<div id=\"plx-box\" class=\"plxl\"><span id=\"v-plx\">&hellip;</span>"
@@ -2588,6 +2589,10 @@ void handleLanding(AsyncWebServerRequest *request) {
       "style=\"display:%s;\">&#8617;</button></div>",
       (plxFresh() && plx_sbst == 3) ? "inline-block" : "none");   // v1.18d: bij hold geen knop voor huurders
   }
+  p->printf("<form action=\"/set_setpoint\" method=\"get\" onsubmit=\"event.preventDefault();\">"
+    "<input type=\"range\" id=\"sl-hsp\" min=\"%d\" max=\"30\" value=\"%d\" "
+    "oninput=\"document.getElementById('v-heff-t').textContent=' (\xe2\x86\x92 '+this.value+'\xc2\xb0)'\" "
+    "onchange=\"setVal('/set_setpoint',this.value)\"></form></div>", heat_min, heating_setpoint);
 
   // ---- SWW ----
   // Idem: groot IST (gemeten boilertemp), klein "(-> X°)" = SOLL (setpoint; voor SWW
@@ -2600,7 +2605,7 @@ void handleLanding(AsyncWebServerRequest *request) {
     "onchange=\"setVal('/set_boiler_setpoint',this.value)\"></form></div>",
     feat_sww ? "" : " style=\"display:none\"",   // v1.12
     sww_on ? " active" : "",
-    boiler_temp_reliable ? (String(temp_boiler, 1) + "&deg;").c_str() : "n.v.t.",
+    boiler_temp_reliable ? degComma(temp_boiler).c_str() : "n.v.t.",
     boiler_setpoint, sww_min, boiler_setpoint);
 
   // v1.14: energiekaart (enkel met P1-meter)
@@ -2649,7 +2654,7 @@ void handleLanding(AsyncWebServerRequest *request) {
           "t.style.background=on?lastHex:'#fff';"
           "if(i==0){var ic=t.querySelector('.ic');if(ic)ic.innerHTML=locked?'&#127769;':'&#128161;';}"
         "}"
-        "var vr=document.getElementById('v-rt');if(vr)vr.textContent=(data.d==null)?'n.v.t.':data.d.toFixed(1)+'°';"
+        "var vr=document.getElementById('v-rt');if(vr)vr.textContent=(data.d==null)?'n.v.t.':data.d.toFixed(1).replace('.',',')+'°';"
         // v1.25: schemaregel met symbolen: 1 ochtend, 2 dag, 3 avond, 4 nacht, 5 hold, 6 aangepast
         "var vp=document.getElementById('v-plx');if(vp){var PI=['','\u{1F305}','\u2600\uFE0F','\u{1F306}','\u{1F319}','\u{1F512}','\u270B'];"
           "var dg=function(v){return (Math.round(v*10)%10?v.toFixed(1).replace('.',','):Math.round(v))+'\u00B0';};"
@@ -2662,7 +2667,7 @@ void handleLanding(AsyncWebServerRequest *request) {
         "var ht=document.getElementById('v-heff-t');if(ht&&document.activeElement.id!=='sl-hsp')ht.textContent=' (→ '+Math.round(data.y)+'°)';"
         "var hs=document.getElementById('sl-hsp');if(hs&&document.activeElement.id!=='sl-hsp')hs.value=data.c;"
         "var ih=document.getElementById('ic-heat');if(ih)ih.className='icring'+(data.b?' active':'');"
-        "var vb=document.getElementById('v-bt');if(vb)vb.textContent=data.k.toFixed(1)+'°';"
+        "var vb=document.getElementById('v-bt');if(vb)vb.textContent=data.k.toFixed(1).replace('.',',')+'°';"
         // v1.14: energiekaart
         // v1.25: vermogen in kleur (groen < 500 W, oranje < 2000 W, rood), vandaag/gisteren met datum
         "var pw=document.getElementById('v-p1w-l');if(pw){var col=(data.pb==null)?'#999':data.pb<500?'#2a9d2a':data.pb<2000?'#e08a00':'#d02020';"

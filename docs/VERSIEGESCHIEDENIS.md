@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.26 (18dec26) — schemaregel in de verwarmingskaart
+- De symboolregel van de Proliphix (v1.25) staat nu **in de verwarmingskaart**, tussen de grote temperatuur en de schuif, in de kaartkleur. Stond eerst los tussen de verwarmings- en de energiekaart.
+- Temperaturen op de landingspagina met **decimale komma** (21,2°), zoals de energiekaart.
+- **Lezen:**  = nu met de schuif op 21° gezet; om 0:13 begint het blok nacht met 5° en vervalt de aanpassing; ↩ = meteen terug naar het schema.
+
 ### v1.25 (18dec26) — landingspagina taalloos: energiekaart en schemaregel
 - **Energiekaart** (enkel met P1): drie kolommen datum | ⚡ stroom | 🔥 gas. Vermogen groot, in kleur (groen < 500 W, oranje < 2000 W, rood daarboven; ook de rand van de ⚡-cirkel). Gasvlam grijs, in kleur met rode rand als de gasstand bij de laatste meterupdate steeg (± elke 5 min; na 8 min zonder nieuwe stand weer grijs). Daaronder vandaag (vet) en gisteren (grijs), met de datum als label. De meterstand verdwijnt van de landingspagina.
 - **Verbruik per dag:** dagwissel volgens de klok van de digitale meter (`gas_timestamp`, geen NTP nodig). Beginstanden en verbruik gisteren in NVS (`en_day`, `en_i0`, `en_g0`, `en_yi`, `en_yg`; 1× per dag geschreven). Gisteren is leeg als de vorige gekende dag niet gisteren was. `/json`: `ed` (jjmmdd), `ei`/`ey` (kWh), `gi`/`gy` (m³), `gb` (gas brandt). Niet in de Sheet.
