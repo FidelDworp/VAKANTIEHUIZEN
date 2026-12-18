@@ -4,6 +4,11 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.25 (18dec26) — landingspagina taalloos: energiekaart en schemaregel
+- **Energiekaart** (enkel met P1): drie kolommen datum | ⚡ stroom | 🔥 gas. Vermogen groot, in kleur (groen < 500 W, oranje < 2000 W, rood daarboven; ook de rand van de ⚡-cirkel). Gasvlam grijs, in kleur met rode rand als de gasstand bij de laatste meterupdate steeg (± elke 5 min; na 8 min zonder nieuwe stand weer grijs). Daaronder vandaag (vet) en gisteren (grijs), met de datum als label. De meterstand verdwijnt van de landingspagina.
+- **Verbruik per dag:** dagwissel volgens de klok van de digitale meter (`gas_timestamp`, geen NTP nodig). Beginstanden en verbruik gisteren in NVS (`en_day`, `en_i0`, `en_g0`, `en_yi`, `en_yg`; 1× per dag geschreven). Gisteren is leeg als de vorige gekende dag niet gisteren was. `/json`: `ed` (jjmmdd), `ei`/`ey` (kWh), `gi`/`gy` (m³), `gb` (gas brandt). Niet in de Sheet.
+- **Verwarmingskaart met Proliphix:** de tekstregel wordt een symboolregel: 🌅 ochtend, ☀️ dag, 🌆 avond, 🌙 nacht, ✋ aangepast, 🔒 hold, + setpoint, dan ⏭ begintijd + symbool + setpoint van het volgende blok (uit het weekschema en de verhuurperiodes van de Proliphix, elk uur gelezen). ⚠️ = Proliphix onbereikbaar, ⛔ = Proliphix staat op Off. Knop "terug naar schema" = ↩. `/json`: `plx_pr`, `plx_np`, `plx_nt` (min na middernacht), `plx_ns` (°C). De rode cirkel rond de vlam volgde al "Proliphix verwarmt echt" (sinds v1.18).
+
 ### v1.24 (14dec26) — DHT22-uitval, trage Google-POST, herstarts Proliphix
 - **Dauwpunt "verouderd":** geeft de DHT22 langer dan 15 min geen geldige meting, dan wordt het oude dauwpunt niet meer gebruikt. Dauwpuntbeveiliging gepauzeerd (effectief setpoint = gewoon setpoint, Dew Alert 0), `/json` `g` = `null`, `/advanced` "onbekend — beveiliging gepauzeerd". Aanleiding: Sjalay 14/12, DHT22 vast om ±03:10, setpoint bleef op 7,2 °C door een dauwpunt van uren oud. De dauwpuntbeveiliging mag nu dus aan blijven.
 - **Google-POST wacht 10 s** (was 5 s). Een time-out bij het lezen van het antwoord telt als **"te laat"** (aparte teller in `/advanced`), niet meer als fout: de rij stond er dan meestal wel (Apps Script antwoordt soms pas na ±5 s). Kolom "POST fouten" (key `D`) = echte fouten.

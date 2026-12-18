@@ -106,7 +106,7 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `bu` | v1.19: branduren (min): eigen teller (relais 1 of 2, knop op 0 in `/advanced`) of met Proliphix diens teller | Branduren (u) (H, omgerekend naar uren) |
 | `dsk` | v1.18g, enkel met Proliphix: eigen DS-kamersensor (°C, null als hij ontbreekt) | Kamer DS (D) |
 | `plx_bu`, `plx_ck`, `plx_al` | v1.18f: branduren (min), klok Proliphix (lokale s), alarmbits 1 geen antwoord · 2 laag-temp · 4 Off · 16 herstart · 32 hold (mails in Apps Script v1.4) | Branduren (H) |
-| `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx` | v1.18, enkel met Proliphix: vers (0/1), temp en setpoint (°C), schemastatus (1 schema, 2 hold, 3 override), modus, statustekst. Dan ook `d` = Proliphix-temp (null als ouder dan 3 min), `b` = Proliphix verwarmt, `y` = Proliphix-setpoint | – (niet gelogd) |
+| `plx_ok`, `plx_t`, `plx_sp`, `plx_st`, `plx_md`, `plx_tx` | v1.18, enkel met Proliphix: vers (0/1), temp en setpoint (°C), schemastatus (1 schema, 2 hold, 3 override), modus, statustekst; v1.25: `plx_pr` huidig blok (1–4, 5 hold, 6 override), `plx_np`/`plx_nt`/`plx_ns` volgend blok, begintijd (min), setpoint (°C; `plx_np` 0 = onbekend of hold). Dan ook `d` = Proliphix-temp (null als ouder dan 3 min), `b` = Proliphix verwarmt, `y` = Proliphix-setpoint | – (niet gelogd) |
 | `pa` | P1-status: 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data (waarden `null` als ouder dan 60 s) | P1 status |
 | `pb` / `pc` `pd` `pe` | Vermogen totaal / L1–L3 (W, negatief = injectie) | Vermogen / L1–L3 |
 | `pf` / `pg` | Afname dag (T1) / nacht (T2) (kWh) | Afname dag / nacht |
@@ -116,6 +116,7 @@ Compact schema, één schema voor de live-pagina's en de Sheet. Booleans `0`/`1`
 | `pm` `pn` `po` | Spanning L1–L3 (V) | U L1–L3 |
 | `pp` `pq` `pr` | Stroom L1–L3 (A) | I L1–L3 |
 | `ps` / `pt` | Gasmeterstand (m³) / tijdstip gasmeting | Gas / Gas tijd |
+| `ed`, `ei`, `ey`, `gi`, `gy`, `gb` | v1.25, enkel met P1: dag (jjmmdd, meterklok), stroom vandaag/gisteren (kWh), gas vandaag/gisteren (m³), gas brandt (0/1) | – (enkel landingspagina) |
 | `pu` | Lange stroomonderbrekingen | Stroomuitval |
 | `pv` | Wi-Fi dongle (%) | Dongle Wi-Fi |
 | `wa` / `wb` / `wc` | Watermeter: status / stand (m³) / debiet (later) | Water status / Water / Debiet |

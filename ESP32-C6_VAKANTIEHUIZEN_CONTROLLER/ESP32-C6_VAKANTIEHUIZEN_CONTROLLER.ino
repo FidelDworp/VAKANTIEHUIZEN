@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.24 — 14 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.25 — 18 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,11 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.24: DHT22 langer dan 15 min stil -> dauwpunt onbekend (beveiliging gepauzeerd, geen oude
+// Huidige versie v1.25: landingspagina taalloos. Energiekaart in twee helften: stroom (W in groen/oranje/rood)
+//   en gas (vlam in kleur als het gas brandt), elk met het verbruik van vandaag en gisteren (dagwissel volgens
+//   de klok van de digitale meter, beginstanden in NVS). Met Proliphix: schemaregel met symbolen
+//   (huidig blok + setpoint, volgende blok + begintijd + setpoint), knop "terug naar schema" = ↩.
+// v1.24: DHT22 langer dan 15 min stil -> dauwpunt onbekend (beveiliging gepauzeerd, geen oude
 //   waarde meer in /json). Google-POST wacht 10 s; te late antwoorden apart geteld. Herstarts van de Proliphix
 //   worden geteld in NVS (geen mail meer); "Proliphix antwoordt niet" al na 10 min.
 // v1.23: DS18B20-namen en -rollen blijven bij hun sensor (adres). Herscan houdt bekende sensoren
@@ -96,6 +100,11 @@ const CfgLabel CFG_LABELS[] = {
   {"plx_user",      "Proliphix gebruiker", 's', 's'},
   {"plx_pass",      "Proliphix wachtwoord", 'x', '-'},
   {"plx_rb",        "Proliphix: getelde herstarts (niet teruggezet)", 's', '-'},   // v1.24
+  {"en_day",        "Energie per dag: huidige dag (jjmmdd, niet teruggezet)", 's', '-'},   // v1.25
+  {"en_i0",         "Energie per dag: afname bij het begin van de dag (kWh, niet teruggezet)", 'f', '-'},
+  {"en_g0",         "Energie per dag: gas bij het begin van de dag (m3, niet teruggezet)", 'f', '-'},
+  {"en_yi",         "Energie per dag: afname gisteren (kWh, niet teruggezet)", 'f', '-'},
+  {"en_yg",         "Energie per dag: gas gisteren (m3, niet teruggezet)", 'f', '-'},
   {"plx_rbt",       "Proliphix: laatste herstart (lokale tijd, s sinds 1970, niet teruggezet)", 's', '-'},
   {"plx_rbs",       "Proliphix: herstarts geteld sinds (lokale tijd, s sinds 1970, niet teruggezet)", 's', '-'},
   {"bu_sec",        "Branduren-teller (s, niet teruggezet)", 's', '-'},   // v1.19
@@ -153,7 +162,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.24"
+#define VH_VERSION "1.25"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -337,10 +346,19 @@ struct P1Data {
   char gas_ts[16];                // "yymmddhhmmss" van de gasmeter
 };
 P1Data p1;
+static long plxDays(int y, int m, int d);   // v1.25: verderop gedefinieerd
+void p1DayTick();                           // v1.25
+static bool p1Fresh();
 uint8_t p1_status = 2;            // 0 OK, 1 geen antwoord, 2 niet ingesteld, 3 ongeldige data
 unsigned long p1_last_ok = 0, p1_last_try = 0;
 int p1_last_code = 0;
 uint32_t p1_fail_total = 0, p1_ok_total = 0;
+// v1.25: verbruik per dag (landingspagina). Dagwissel volgens de klok van de digitale meter (gas_timestamp).
+int32_t en_day = 0;               // huidige dag jjmmdd (0 = nog niet gestart)
+float en_i0 = NAN, en_g0 = NAN;   // afname (T1+T2, kWh) en gas (m³) bij het begin van de dag
+float en_yi = NAN, en_yg = NAN;   // verbruik gisteren
+bool  gas_burn = false;           // gasstand gestegen bij de laatste meterupdate
+unsigned long gas_upd_ms = 0;     // millis() van de laatste nieuwe gasstand
 
 // v1.18: Proliphix-thermostaat (Ysermonde). De Proliphix blijft de thermostaat (meet, regelt, schema's,
 // vorstbeveiliging); de controller leest hem elke minuut uit en overrulet het setpoint (docs/PROLIPHIX.md).
@@ -2020,6 +2038,46 @@ void pollProliphix() {
   updateHeatingLogic();
 }
 
+// v1.25: volgend schemablok volgens het weekschema en de verhuurperiodes van de Proliphix.
+// Geeft false als dat (nog) niet te bepalen is. per = 1..4 (ochtend/dag/avond/nacht), at = min na middernacht.
+static int plxClassOn(long dn, int wday) {
+  long y = 0; int m = 0, d = 0;
+  { long z = dn + 719468L, era = (z >= 0 ? z : z - 146096L) / 146097L; long doe = z - era * 146097L;
+    long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; y = yoe + era * 400;
+    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100); long mp = (5 * doy + 2) / 153;
+    d = (int)(doy - (153 * mp + 2) / 5 + 1); m = (int)(mp < 10 ? mp + 3 : mp - 9); if (m <= 2) y++; }
+  if (plx_sd_at) for (int i = 0; i < 20; i++) {   // verhuurperiode gaat voor op het weekschema
+    int16_t *v = plx_sd[i];
+    if (!v[0] || v[4] < 1 || v[4] > 3) continue;
+    long b0 = plxDays(v[2] ? v[2] : (int)y, v[1] ? v[1] : m, v[0]);
+    if (dn >= b0 && dn < b0 + (v[3] > 0 ? v[3] : 1)) return v[4];
+  }
+  int c = plx_dayclass[wday];
+  return (c >= 1 && c <= 3) ? c : 0;
+}
+bool plxNextPeriod(int &per, int &at, float &sp) {
+  if (!plx_det_at || plx_clock <= 0) return false;
+  long now = plx_clock + (long)((millis() - plx_det_at) / 1000UL);
+  long dn = now / 86400L; int nowMin = (int)((now % 86400L) / 60L);
+  int wday = (int)((dn + 4) % 7);   // 1/1/1970 was een donderdag; 0 = zondag
+  for (int k = 0; k < 2; k++) {
+    int c = plxClassOn(dn + k, (wday + k) % 7);
+    if (!c) return false;
+    int best = -1;
+    for (int q = 0; q < 4; q++) {
+      int st = plx_pstart[c - 1][q];
+      if (st < 0 || st >= 1440 || (k == 0 && st <= nowMin)) continue;
+      if (best < 0 || st < plx_pstart[c - 1][best]) best = q;
+    }
+    if (best >= 0) {
+      if (plx_pheat[c - 1][best] < 0) return false;
+      per = best + 1; at = plx_pstart[c - 1][best]; sp = plxF102C(plx_pheat[c - 1][best]);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Tekst voor de schemastatus
 const char* plxStatusText() {
   if (!plxFresh()) return plx_res == 4 ? "login geweigerd" : (plx_res == 3 ? "ongeldig antwoord" : "onbereikbaar");
@@ -2041,6 +2099,14 @@ String plxJsonPart() {
   o += ",\"plx_st\":"; o += f ? plx_sbst : 0;
   o += ",\"plx_md\":"; o += f ? plx_mode : 0;
   o += ",\"plx_tx\":\""; o += plxStatusText(); o += "\"";
+  // v1.25: huidig blok (1-4, 5 hold, 6 override) en het volgende (blok, begintijd min, setpoint °C)
+  o += ",\"plx_pr\":"; o += f ? plx_period : 0;
+  { int np, nt; float ns;
+    if (f && plx_sbst != 2 && plxNextPeriod(np, nt, ns)) {
+      snprintf(b, sizeof(b), ",\"plx_np\":%d,\"plx_nt\":%d", np, nt); o += b;
+      snprintf(b, sizeof(b), ",\"plx_ns\":%.1f", ns); o += b;
+    } else o += ",\"plx_np\":0";
+  }
   // v1.18f: voor de Sheet en de mails (Apps Script v1.4)
   o += ",\"plx_bu\":"; if (plx_det_at && plx_usage >= 0) o += plx_usage; else o += "null";   // branduren (min, teller)
   o += ",\"plx_ck\":";                                                                        // klok Proliphix nu (lokaal, s)
@@ -2139,10 +2205,53 @@ void pollP1() {
       jsonDigits(b, "timestamp", d.gas_ts, sizeof(d.gas_ts), o, c);
     }
   }
+  // v1.25: gas brandt? (de gasmeter geeft om de 5 min een nieuwe stand met een nieuwe tijd)
+  if (d.gas_ts[0] && strcmp(d.gas_ts, p1.gas_ts) != 0 && !isnan(d.gas)) {
+    if (!isnan(p1.gas) && p1.gas_ts[0]) gas_burn = d.gas > p1.gas + 0.0005f;
+    gas_upd_ms = millis();
+  }
   p1 = d;
   p1_status = 0;
   p1_last_ok = millis();
   p1_ok_total++;
+  p1DayTick();
+}
+
+// v1.25: verbruik per dag. Bij een nieuwe dag (meterklok) wordt het verbruik van de vorige dag "gisteren"
+// (enkel als die vorige dag echt gisteren was) en worden de beginstanden opnieuw gezet (NVS, 1x per dag).
+static long p1DaysOf(int32_t ymd) { return plxDays(2000 + ymd / 10000, (ymd / 100) % 100, ymd % 100); }
+void p1DayTick() {
+  if (strlen(p1.gas_ts) < 6) return;
+  float imp = p1.it1 + p1.it2;
+  if (isnan(imp) || isnan(p1.gas)) return;
+  int32_t today = 0;
+  for (int i = 0; i < 6; i++) { char c = p1.gas_ts[i]; if (c < '0' || c > '9') return; today = today * 10 + (c - '0'); }
+  if (today == en_day && !isnan(en_i0) && !isnan(en_g0)) return;
+  if (en_day != 0 && today != en_day && !isnan(en_i0) && !isnan(en_g0)) {
+    bool yest = p1DaysOf(today) - p1DaysOf(en_day) == 1;
+    en_yi = yest ? imp - en_i0 : NAN;
+    en_yg = yest ? p1.gas - en_g0 : NAN;
+    preferences.putFloat("en_yi", en_yi); preferences.putFloat("en_yg", en_yg);
+  }
+  en_day = today; en_i0 = imp; en_g0 = p1.gas;
+  preferences.putInt("en_day", en_day); preferences.putFloat("en_i0", en_i0); preferences.putFloat("en_g0", en_g0);
+  Serial.printf("[P1] nieuwe dag %06ld: %.3f kWh, %.3f m3\n", (long)en_day, en_i0, en_g0);
+}
+
+// ,"ed":"jjmmdd","ei":vandaag kWh,"ey":gisteren kWh,"gi":vandaag m³,"gy":gisteren m³,"gb":gas brandt (0/1)
+String p1JsonDay() {
+  String o;
+  bool f = p1Fresh();
+  char b[24];
+  o += ",\"ed\":"; if (en_day) { snprintf(b, sizeof(b), "\"%06ld\"", (long)en_day); o += b; } else o += "null";
+  float imp = p1.it1 + p1.it2;
+  o += ",\"ei\":"; if (f && !isnan(imp) && !isnan(en_i0)) { snprintf(b, sizeof(b), "%.2f", imp - en_i0); o += b; } else o += "null";
+  o += ",\"ey\":"; if (!isnan(en_yi)) { snprintf(b, sizeof(b), "%.2f", en_yi); o += b; } else o += "null";
+  o += ",\"gi\":"; if (f && !isnan(p1.gas) && !isnan(en_g0)) { snprintf(b, sizeof(b), "%.3f", p1.gas - en_g0); o += b; } else o += "null";
+  o += ",\"gy\":"; if (!isnan(en_yg)) { snprintf(b, sizeof(b), "%.3f", en_yg); o += b; } else o += "null";
+  bool burn = f && gas_burn && gas_upd_ms && millis() - gas_upd_ms < 8UL * 60000UL;   // geen nieuwe stand in 8 min: niet meer "brandt"
+  o += ",\"gb\":"; o += burn ? "1" : "0";
+  return o;
 }
 
 static bool p1Fresh() { return p1_status != 2 && p1_last_ok != 0 && millis() - p1_last_ok < P1_STALE_MS; }
@@ -2246,6 +2355,7 @@ String getJSON() {
   snprintf(b, sizeof(b), ",\"o\":%d,\"p\":%d,\"q\":%d", (int)neo_r, (int)neo_g, (int)neo_b); out += b;
   // 7. P1-details
   out += p1JsonDetail();
+  if (p1_ip[0]) out += p1JsonDay();   // v1.25: verbruik per dag (landingspagina; niet in de Sheet)
   // 8. diagnose (zonder "x" sinds v1.22)
   snprintf(b, sizeof(b), ",\"a\":%lu,\"J\":%d,\"K\":%d", upt, feat_heat ? 1 : 0, feat_sww ? 1 : 0); out += b;
   snprintf(b, sizeof(b), ",\"u\":%d,\"v\":%u,\"w\":%u,\"z\":\"%s\"",
@@ -2301,6 +2411,9 @@ void loadConfigFromNVS() {
   feat_heat       = preferences.getBool("f_heat", true);   // v1.12
   feat_sww        = preferences.getBool("f_sww", true);    // v1.12
   { String t = preferences.getString("p1_ip", ""); strlcpy(p1_ip, t.c_str(), sizeof(p1_ip)); }   // v1.14
+  en_day = preferences.getInt("en_day", 0);   // v1.25
+  en_i0 = preferences.getFloat("en_i0", NAN); en_g0 = preferences.getFloat("en_g0", NAN);
+  en_yi = preferences.getFloat("en_yi", NAN); en_yg = preferences.getFloat("en_yg", NAN);
   { String t = preferences.getString("au_user", ""); strlcpy(auth_user, t.c_str(), sizeof(auth_user)); }   // v1.15
   { String t = preferences.getString("au_pass", ""); strlcpy(auth_pass, t.c_str(), sizeof(auth_pass)); }
   auth_ext_open = preferences.getBool("au_ext", false);
@@ -2407,6 +2520,15 @@ void handleLanding(AsyncWebServerRequest *request) {
     ".card.sww .big{color:#0077cc;}"
     "input[type=range]{width:90%;height:34px;}"
     ".gearwrap{text-align:center;margin:28px 0 10px;}"
+    // v1.25: energiekaart (taalloos): kolommen datum | stroom | gas
+    ".egrid{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;row-gap:6px;column-gap:8px;}"
+    ".egrid .dt{font-size:12px;color:#999;text-align:left;}"
+    ".egrid .tv{font-size:16px;font-weight:bold;color:#333;}"
+    ".egrid .yv{font-size:14px;color:#999;}"
+    ".egrid .pw{font-size:30px;font-weight:bold;}"
+    ".icring.off{filter:grayscale(1) opacity(.45);}"
+    ".plxl{margin:-6px 0 16px;text-align:center;font-size:17px;color:#555;}"
+    ".plxl button{margin-left:8px;border:1px solid #ccc;background:#fff;border-radius:14px;padding:3px 12px;font-size:17px;cursor:pointer;}"
     ".gearwrap a{font-size:26px;text-decoration:none;opacity:.5;}"
     "</style></head><body>");
 
@@ -2460,12 +2582,11 @@ void handleLanding(AsyncWebServerRequest *request) {
     (int)round(effective_setpoint), heat_min, heating_setpoint);
   // v1.18: Proliphix: statusregel + "terug naar schema" (knop enkel zichtbaar bij een aanpassing)
   if (plxActive()) {
-    p->printf("<div id=\"plx-box\" style=\"margin:-6px 0 16px;text-align:center;font-size:13px;color:#666;\">"
-      "thermostaat: <span id=\"v-plx\">%s</span> "
-      "<button type=\"button\" id=\"b-plx\" onclick=\"fetch('/plx_schedule').then(function(){setTimeout(refresh,2500);})\" "
-      "style=\"display:%s;margin-left:6px;border:1px solid #ccc;background:#fff;border-radius:12px;padding:4px 10px;cursor:pointer;\">"
-      "&#8617; terug naar schema</button></div>",
-      plxStatusText(), (plxFresh() && plx_sbst == 3) ? "inline-block" : "none");   // v1.18d: bij hold geen knop voor huurders
+    // v1.25: taalloze schemaregel (huidig blok + setpoint, volgend blok + begintijd + setpoint), ingevuld door refresh()
+    p->printf("<div id=\"plx-box\" class=\"plxl\"><span id=\"v-plx\">&hellip;</span>"
+      "<button type=\"button\" id=\"b-plx\" title=\"schema\" onclick=\"fetch('/plx_schedule').then(function(){setTimeout(refresh,2500);})\" "
+      "style=\"display:%s;\">&#8617;</button></div>",
+      (plxFresh() && plx_sbst == 3) ? "inline-block" : "none");   // v1.18d: bij hold geen knop voor huurders
   }
 
   // ---- SWW ----
@@ -2484,9 +2605,14 @@ void handleLanding(AsyncWebServerRequest *request) {
 
   // v1.14: energiekaart (enkel met P1-meter)
   if (p1_ip[0]) {
-    p->print("<div class=\"card p1\"><div class=\"icring\" id=\"ic-p1\">&#9889;</div>"
-      "<div class=\"big\"><span id=\"v-p1w-l\">&hellip;</span></div>"
-      "<div style=\"font-size:13px;color:#666;\" id=\"v-p1g-l\"></div></div>");
+    // v1.25: taalloos: stroom (vermogen in kleur) en gas (vlam in kleur als het brandt), vandaag en gisteren
+    p->print("<div class=\"card p1\"><div class=\"egrid\">"
+      "<span></span><span><span class=\"icring\" id=\"ic-p1\">&#9889;</span></span>"
+      "<span><span class=\"icring off\" id=\"ic-gas\">&#128293;</span></span>"
+      "<span></span><span class=\"pw\" id=\"v-p1w-l\">&hellip;</span><span></span>"
+      "<span class=\"dt\" id=\"v-d0\"></span><span class=\"tv\" id=\"v-ei\"></span><span class=\"tv\" id=\"v-gi\"></span>"
+      "<span class=\"dt\" id=\"v-d1\"></span><span class=\"yv\" id=\"v-ey\"></span><span class=\"yv\" id=\"v-gy\"></span>"
+      "</div></div>");
   }
 
   // ---- Geavanceerd (enkel icoon, geen tekst) ----
@@ -2524,16 +2650,32 @@ void handleLanding(AsyncWebServerRequest *request) {
           "if(i==0){var ic=t.querySelector('.ic');if(ic)ic.innerHTML=locked?'&#127769;':'&#128161;';}"
         "}"
         "var vr=document.getElementById('v-rt');if(vr)vr.textContent=(data.d==null)?'n.v.t.':data.d.toFixed(1)+'°';"
-        "var vp=document.getElementById('v-plx');if(vp&&data.plx_tx)vp.textContent=data.plx_tx;"
+        // v1.25: schemaregel met symbolen: 1 ochtend, 2 dag, 3 avond, 4 nacht, 5 hold, 6 aangepast
+        "var vp=document.getElementById('v-plx');if(vp){var PI=['','\u{1F305}','\u2600\uFE0F','\u{1F306}','\u{1F319}','\u{1F512}','\u270B'];"
+          "var dg=function(v){return (Math.round(v*10)%10?v.toFixed(1).replace('.',','):Math.round(v))+'\u00B0';};"
+          "var tx;if(!data.plx_ok)tx='\u26A0\uFE0F';else if(data.plx_md===1)tx='\u26D4';"
+          "else{tx=(PI[data.plx_st===3?6:data.plx_st===2?5:data.plx_pr]||'')+' '+(data.plx_sp!=null?dg(data.plx_sp):'');"
+          "if(data.plx_np>0){var h=Math.floor(data.plx_nt/60),mi=data.plx_nt%60;"
+          "tx+='\u2003\u23ED '+h+':'+(mi<10?'0':'')+mi+' '+PI[data.plx_np]+' '+dg(data.plx_ns);}}"
+          "vp.textContent=tx;}"
         "var bp=document.getElementById('b-plx');if(bp)bp.style.display=(data.plx_ok&&data.plx_st==3)?'inline-block':'none';"
         "var ht=document.getElementById('v-heff-t');if(ht&&document.activeElement.id!=='sl-hsp')ht.textContent=' (→ '+Math.round(data.y)+'°)';"
         "var hs=document.getElementById('sl-hsp');if(hs&&document.activeElement.id!=='sl-hsp')hs.value=data.c;"
         "var ih=document.getElementById('ic-heat');if(ih)ih.className='icring'+(data.b?' active':'');"
         "var vb=document.getElementById('v-bt');if(vb)vb.textContent=data.k.toFixed(1)+'°';"
         // v1.14: energiekaart
-        "var pw=document.getElementById('v-p1w-l');if(pw)pw.textContent=(data.pb==null)?'n.v.t.':Math.round(data.pb)+' W';"
-        "var pg=document.getElementById('v-p1g-l');if(pg)pg.innerHTML=(data.ps==null)?'':'gas '+data.ps.toLocaleString('nl-BE',{minimumFractionDigits:3})+' m&sup3;';"
-        "var ip=document.getElementById('ic-p1');if(ip)ip.className='icring'+((data.pb!=null&&data.pb>0)?' active':'');"
+        // v1.25: vermogen in kleur (groen < 500 W, oranje < 2000 W, rood), vandaag/gisteren met datum
+        "var pw=document.getElementById('v-p1w-l');if(pw){var col=(data.pb==null)?'#999':data.pb<500?'#2a9d2a':data.pb<2000?'#e08a00':'#d02020';"
+          "pw.textContent=(data.pb==null)?'\u2013':Math.round(data.pb)+' W';pw.style.color=col;"
+          "var ip=document.getElementById('ic-p1');if(ip)ip.style.borderColor=col;}"
+        "var ig=document.getElementById('ic-gas');if(ig)ig.className='icring'+(data.gb?' active':' off');"
+        "var nf=function(v,d,u){return (v==null)?'\u2013':v.toLocaleString('nl-BE',{minimumFractionDigits:d,maximumFractionDigits:d})+' '+u;};"
+        "var st=function(id,t){var e=document.getElementById(id);if(e)e.textContent=t;};"
+        "if(data.ed){var y=2000+parseInt(data.ed.substr(0,2)),mo=parseInt(data.ed.substr(2,2)),da=parseInt(data.ed.substr(4,2));"
+          "var p2=function(n){return (n<10?'0':'')+n;},yd=new Date(y,mo-1,da-1);"
+          "st('v-d0',p2(da)+'/'+p2(mo));st('v-d1',p2(yd.getDate())+'/'+p2(yd.getMonth()+1));}"
+        "if(data.ed!==undefined){st('v-ei',nf(data.ei,1,'kWh'));st('v-ey',nf(data.ey,1,'kWh'));"
+          "st('v-gi',nf(data.gi,2,'m\u00B3'));st('v-gy',nf(data.gy,2,'m\u00B3'));}"
         "var bt=document.getElementById('v-bsp-t');if(bt&&document.activeElement.id!=='sl-bsp')bt.textContent=' (→ '+data.j+'°)';"
         "var bs=document.getElementById('sl-bsp');if(bs&&document.activeElement.id!=='sl-bsp')bs.value=data.j;"
         "var is=document.getElementById('ic-sww');if(is)is.className='icring'+(data.i?' active':'');"
