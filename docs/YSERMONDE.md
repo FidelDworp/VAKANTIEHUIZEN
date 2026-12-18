@@ -75,7 +75,7 @@ Gemeenschappelijke techniek (sketch, `/json`, Sheet): [TECHNIEK.md](TECHNIEK.md)
 - **HomeWizard P1-dongle** `192.168.20.217` (DHCP, in Mijn Telenet als **"Home 4a:a1:08"**, MAC `5C:2F:AF:4A:A1:08`). Kan geen vast IP krijgen: na een modemherstart kan het adres veranderen → bij "P1 geen antwoord" opnieuw opzoeken en in `/settings` aanpassen. Fluvius-meter SMR 5.0, 3 fasen, gas gekoppeld, geen watermeter, geen teller lange stroomonderbrekingen.
 - Toestellen met een vast IP (controller, Proliphix) staan vaak **niet** in Mijn Telenet → Verbonden toestellen; dat is normaal.
 - **Lessen 18/12:** (1) de Proliphix was 's middags onbereikbaar omdat de **modem** hing (geen Wi-Fi); modem herstarten loste het op. (2) Bij de eerste instelling kreeg de controller per vergissing het vaste IP van de Proliphix (`.30`) → IP-conflict; gecorrigeerd naar `.10`. (3) Herstarts van de Proliphix: 14 geteld van 14/12 tot 18/12 (±4 per dag), geen mails meer (v1.24).
-- Nog te doen: port forward voor de controller (bv. extern 8080 → `.10:80`) als toegang van buitenaf gewenst is.
+- **Toegang van buitenaf (18/12, getest OK via 4G):** Mijn Telenet → Port forwarding: extern **8080 → `192.168.20.10:80`** (controller, login vereist) en extern **8090 → `192.168.20.30:80`** (Proliphix). Openen met `http://<publiek IP>:8080`. Testen altijd van buiten het huisnetwerk (gsm op 4G of hotspot); vanop de wifi van het huisje werkt het publieke IP vaak niet.
 
 ## 5. Checklist ingebruikname
 
