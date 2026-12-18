@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.27 — 18 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.28 — 18 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,10 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.27: begintijd van het volgende schemablok werd afgekapt in /json (buffer 24 tekens:
+// Huidige versie v1.28: /advanced met dezelfde symbolen als de landingspagina: weekschema van de Proliphix
+//   (🌅 ☀️ 🌆 🌙 in de koppen, temperaturen als 18° / 18,5°, huidig blok met ✋/🔒, volgend blok met ⏭),
+//   groepstitels 🔥 Verwarming, 🚿 SWW, 💡 Verlichting, ⚡ Energie, 🛏 Bed-modus, pixel 0 🔄 AUTO / ✋ MANUEEL.
+// v1.27: begintijd van het volgende schemablok werd afgekapt in /json (buffer 24 tekens:
 //   1380 -> 13, getoond als 0:13 i.p.v. 23:00). Nu apart weggeschreven.
 // v1.26: schemaregel van de Proliphix staat nu in de verwarmingskaart (tussen temperatuur
 //   en schuif), in de kaartkleur; temperaturen op de landingspagina met decimale komma (21,2°).
@@ -166,7 +169,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.27"
+#define VH_VERSION "1.28"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -1807,6 +1810,8 @@ uint32_t getCrashCount() {
 int plxC2F10(float c) { return (int)lroundf(c * 18.0f + 320.0f); }
 // v1.26: temperatuur voor de landingspagina, met decimale komma ("21,2&deg;")
 String degComma(float v) { String t = String(v, 1); t.replace(".", ","); return t + "&deg;"; }
+// v1.28: setpoint zonder overbodige ",0" ("18&deg;", "18,5&deg;")
+String degTxt(float v) { float r = roundf(v * 2.0f) / 2.0f; return (fabsf(r - roundf(r)) < 0.01f) ? String((int)roundf(r)) + "&deg;" : degComma(r); }
 float plxF102C(int f) { return ((float)f / 10.0f - 32.0f) / 1.8f; }
 
 // Eén POST; bij 401 één keer opnieuw (de Proliphix vraagt 20 min na de laatste toegang opnieuw de login).
@@ -2061,7 +2066,7 @@ static int plxClassOn(long dn, int wday) {
   int c = plx_dayclass[wday];
   return (c >= 1 && c <= 3) ? c : 0;
 }
-bool plxNextPeriod(int &per, int &at, float &sp) {
+bool plxNextPeriod(int &per, int &at, float &sp, int *cls = nullptr) {   // v1.28: cls = dagtype van dat blok
   if (!plx_det_at || plx_clock <= 0) return false;
   long now = plx_clock + (long)((millis() - plx_det_at) / 1000UL);
   long dn = now / 86400L; int nowMin = (int)((now % 86400L) / 60L);
@@ -2078,6 +2083,7 @@ bool plxNextPeriod(int &per, int &at, float &sp) {
     if (best >= 0) {
       if (plx_pheat[c - 1][best] < 0) return false;
       per = best + 1; at = plx_pstart[c - 1][best]; sp = plxF102C(plx_pheat[c - 1][best]);
+      if (cls) *cls = c;
       return true;
     }
   }
@@ -2783,19 +2789,23 @@ void writePlxDetails(AsyncResponseStream *p) {
     p->printf("<td class=\"value\" style=\"padding:6px 2px;\">%s<br><b>%s</b></td>", DAY[i], plxDayclassTxt(plx_dayclass[i]));
   }
   p->print("</tr></table><table><tr><td class=\"label\">Dagtype</td>");
-  static const char* const PN[] = { "Ochtend", "Dag", "Avond", "Nacht" };
+  // v1.28: symbolen zoals op de landingspagina
+  static const char* const PN[] = { "&#127749;<br>Ochtend", "&#9728;&#65039;<br>Dag", "&#127750;<br>Avond", "&#127769;<br>Nacht" };
+  int nP = 0, nT = 0, nC = 0; float nS = 0;
+  if (!(plxFresh() && plx_sbst == 2) && !plxNextPeriod(nP, nT, nS, &nC)) nP = 0;
   const char* TH = "<td class=\"value\" style=\"background:none;color:#369;font-weight:bold;\">";
   for (int q = 0; q < 4; q++) p->printf("%s%s</td>", TH, PN[q]);
   p->print("</tr>");
   for (int c = 0; c < 3; c++) {
     p->printf("<tr><td class=\"label\">%s%s</td>", plxDayclassTxt(c + 1), (plx_class == c + 1) ? " &#9664; vandaag" : "");
     for (int q = 0; q < 4; q++) {
-      char tt[24];
-      plxTempTxt(plx_pheat[c][q], tt, sizeof(tt));
+      String tt = (plx_pheat[c][q] < 0) ? String("&ndash;") : degTxt(plxF102C(plx_pheat[c][q]));
       bool now = (plx_class == c + 1 && plx_period == q + 1);
+      bool nxt = (nP && nC == c + 1 && nP == q + 1);
+      const char* mark = (now && plxFresh() && plx_sbst == 3) ? " &#9995;" : (now && plxFresh() && plx_sbst == 2) ? " &#128274;" : "";
       if (plx_pstart[c][q] >= 0)
-        p->printf("<td class=\"value\"%s>%02d:%02d<br>%s</td>", now ? " style=\"background:#ffe8c0;font-weight:bold;\"" : "",
-          plx_pstart[c][q] / 60, plx_pstart[c][q] % 60, tt);
+        p->printf("<td class=\"value\"%s>%s%02d:%02d<br>%s%s</td>", now ? " style=\"background:#ffe8c0;font-weight:bold;\"" : "",
+          nxt ? "&#9197; " : "", plx_pstart[c][q] / 60, plx_pstart[c][q] % 60, tt.c_str(), mark);
       else p->print("<td class=\"value\">&ndash;</td>");
     }
     p->print("</tr>");
@@ -2861,7 +2871,7 @@ void handleStatus(AsyncWebServerRequest *request) {
   const char* HR = (feat_heat && !plxActive()) ? "" : " style=\"display:none\"";   // v1.18: enkel bij relais 1
   // v1.18b: blok 1 = Verwarming (enkel bediening en regeling); zonder verwarming verborgen
   p->printf("<div%s><div class=\"group-title\">%s</div><table>", feat_heat ? "" : " style=\"display:none\"",
-    plxActive() ? "Verwarming (via Proliphix)" : "Verwarming");
+    plxActive() ? "&#128293; Verwarming (via Proliphix)" : "&#128293; Verwarming");   // v1.28
   if (plxActive()) {   // v1.18
     p->printf("<tr><td class=\"label\">Proliphix<br><span style=\"font-size:11px;color:#888;\">thermostaat regelt zelf</span></td>"
       "<td class=\"value\" id=\"v-plx\">%s</td>"
@@ -2976,7 +2986,7 @@ void handleStatus(AsyncWebServerRequest *request) {
   if (plxActive()) writePlxDetails(p);
 
   // v1.12: zonder SWW-boiler het hele blok verbergen (elementen blijven bestaan voor de live-update)
-  p->printf("<div%s><div class=\"group-title\">SWW boiler</div><table>", feat_sww ? "" : " style=\"display:none\"");
+  p->printf("<div%s><div class=\"group-title\">&#128703; SWW boiler</div><table>", feat_sww ? "" : " style=\"display:none\"");
   p->printf("<tr><td class=\"label\">Automatische modus</td><td class=\"value\" id=\"v-swauto\">%s</td>"
     "<td class=\"control\"><form action=\"/toggle_sww_auto\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
     "<label class=\"switch\"><input type=\"checkbox\" id=\"cb-swauto\"%s onchange=\"submitAjax(this.form);\">"
@@ -3002,9 +3012,9 @@ void handleStatus(AsyncWebServerRequest *request) {
   p->print("</table></div>");   // v1.12: einde SWW-blok
 
   char hexcol[8]; snprintf(hexcol, sizeof(hexcol), "#%02x%02x%02x", neo_r, neo_g, neo_b);
-  p->print("<div class=\"group-title\">Verlichting</div><table>");
+  p->print("<div class=\"group-title\">&#128161; Verlichting</div><table>");
   p->printf("<tr><td class=\"label\">OMGEVINGSLICHT (donker=0)</td><td class=\"value\" id=\"v-ldr\" colspan=\"2\">%d</td></tr>", light_ldr);
-  p->printf("<tr><td class=\"label\">Bed-modus<br><span style=\"font-size:11px;color:#888;\">dwingt pixel 0 uit</span></td>"
+  p->printf("<tr><td class=\"label\">&#128719; Bed-modus<br><span style=\"font-size:11px;color:#888;\">dwingt pixel 0 uit</span></td>"
     "<td class=\"value\" id=\"v-bed\">%s</td>"
     "<td class=\"control\"><form action=\"/toggle_bed\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
     "<label class=\"switch\"><input type=\"checkbox\" id=\"cb-bed\"%s onchange=\"submitAjax(this.form);\">"
@@ -3026,7 +3036,7 @@ void handleStatus(AsyncWebServerRequest *request) {
     "<td class=\"control\"><form action=\"/toggle_pixel_mode\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
     "<label class=\"switch\"><input type=\"checkbox\" id=\"cb-p0m\"%s onchange=\"submitAjax(this.form);\">"
     "<span class=\"slider-switch\"></span></label></form></td></tr>",
-    pixel0_mode == 1 ? "MANUEEL" : "AUTO", pixel0_mode == 1 ? " checked" : "");
+    pixel0_mode == 1 ? "&#9995; MANUEEL" : "&#128260; AUTO", pixel0_mode == 1 ? " checked" : "");   // v1.28
   // Bed-modus overschrijft pixel 0 altijd (ook in MANUEEL) - dit is een bewuste
   // ontwerpkeuze (zie README sectie F), maar was voorheen onzichtbaar in de UI:
   // een AAN-toggle die genegeerd wordt omdat bed-modus actief staat, leek een bug.
@@ -3102,7 +3112,7 @@ void handleStatus(AsyncWebServerRequest *request) {
 
   // v1.14: Energie (P1-meter), enkel als een IP is ingevuld; waarden via live-update (pa..pv uit /json)
   if (p1_ip[0]) {
-    p->printf("<div class=\"group-title\">Energie (P1-meter)</div><table>"
+    p->printf("<div class=\"group-title\">&#9889; Energie (P1-meter)</div><table>"
       "<tr><td class=\"label\">Status<br><span style=\"font-size:11px;color:#888;\">HomeWizard %s &middot; %u OK / %u fouten</span></td><td class=\"value\" id=\"v-p1st\" colspan=\"2\">&hellip;</td></tr>",
       p1_ip, (unsigned)p1_ok_total, (unsigned)p1_fail_total);
     p->print("<tr><td class=\"label\">Vermogen nu<br><span style=\"font-size:11px;color:#888;\">negatief = injectie</span></td><td class=\"value\" id=\"v-p1w\" colspan=\"2\">&hellip;</td></tr>"
@@ -3258,7 +3268,7 @@ void handleStatus(AsyncWebServerRequest *request) {
         "if(g('cb-bed'))g('cb-bed').checked=!!data.n;"
         "if(g('v-bed'))g('v-bed').textContent=data.n?'AAN':'UIT';"
         "if(g('cb-p0m'))g('cb-p0m').checked=(data.s===1);"
-        "if(g('v-p0m'))g('v-p0m').textContent=(data.s===1)?'MANUEEL':'AUTO';"
+        "if(g('v-p0m'))g('v-p0m').textContent=(data.s===1)?'\u270B MANUEEL':'\u{1F504} AUTO';"
         "if(g('row-p0bed'))g('row-p0bed').style.display=data.n?'':'none';"
         "if(g('row-p0on'))g('row-p0on').style.display=(!data.n&&data.s===1)?'':'none';"
         "if(g('row-p0auto'))g('row-p0auto').style.display=(!data.n&&data.s===0)?'':'none';"

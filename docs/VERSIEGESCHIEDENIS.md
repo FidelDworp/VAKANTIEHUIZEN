@@ -4,6 +4,10 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.28 (18dec26) — symbolen ook in `/advanced`
+- **Weekschema Proliphix:** koppen 🌅 Ochtend · ☀️ Dag · 🌆 Avond · 🌙 Nacht; temperaturen als `18°` / `18,5°` (was `18.0 °C`); huidig blok (oranje) krijgt ✋ bij een aanpassing of 🔒 bij hold; het volgende blok krijgt ⏭ (zelfde berekening als de landingspagina). Dagtypes blijven tekst (In/Out/Away).
+- **Groepstitels:** 🔥 Verwarming, 🚿 SWW boiler, 💡 Verlichting, ⚡ Energie (P1-meter). 🛏 Bed-modus; pixel 0-modus 🔄 AUTO / ✋ MANUEEL, zoals de knoppen op de landingspagina.
+
 ### v1.27 (18dec26) — begintijd volgend schemablok juist
 - Fout uit v1.25: `plx_np` en `plx_nt` werden samen in een buffer van 24 tekens geschreven; bij een begintijd van 4 cijfers vielen de laatste cijfers weg (1380 → 13: "0:13" i.p.v. "23:00"). Nu apart. Het blok en het setpoint waren wel juist.
 
