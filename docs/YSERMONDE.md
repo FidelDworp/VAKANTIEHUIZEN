@@ -88,3 +88,36 @@ Eigen reeks **`192.168.20.x`** (thuis `0.x`, Sjalay `50.x`), zodat Tailscale naa
 - **Dongle automatisch vinden** via mDNS (`_hwenergy._tcp`), zie OVERDRACHT.
 - **Relais (plan B voor verwarming):** spanning op de thermostaatklemmen van de Vaillant nog meten vóór aansluiten.
 - **Watermeter:** type en uitleesmethode.
+
+## 7. Checklist volgend verblijf aan zee (opgesteld 19/12)
+
+Details bij elk punt: §6. Wat al klaarligt, staat vermeld.
+
+**Meenemen**
+- [ ] **RGB-strip** 12 V 5050, ±2 m, 4 draden (+12 V gemeenschappelijk, R, G, B)
+- [ ] **PowerPixel** (TRIO), fix-draad al op 12 V gezet, met TE-connectors
+- [ ] **Voeding strip:** LEI MH30-2120250-C5, 12 V / 2,5 A (ligt klaar, gerecupereerd van de Telenet-hub)
+- [ ] **Dubbele stekker of korte stekkerdoos met aarding** (Belgisch model) voor de badkamer
+- [ ] **Korte RJ45-kabel** voor de OPTIONAL-connector (controller → PowerPixel)
+- [ ] **4-aderige kabel 0,75 mm²** voor door de muur (+12 V, R, G, B), lengte nameten
+- [ ] Boor + boortje voor het gat, kabelkanaal of clips langs de witte stijl
+- [ ] **QR-stickertje** met `http://192.168.20.10`, vooraf afdrukken
+- [ ] Multimeter, soldeerbout, krimpkous, Wago's, tie-wraps
+- [ ] Optioneel, voor de Proliphix: 24 V DC-adapter ≥ 1 A (bv. Mean Well GST25E24), DC-bus + stekker 5,5/2,1 mm, elko 470–1000 µF / ≥ 35 V
+- [ ] Langs de Sjalay? Dan de 12 V + 5 V-combivoeding meebrengen (radio + controller) en daar een nieuwe 5 V ≥ 2 A-adapter achterlaten
+
+**Ter plaatse**
+- [ ] OPTIONAL-pinout meten: welke ader is GND, welke "4 Pixels"
+- [ ] TL achter de TV-kast weghalen, strip monteren, 4 draden door de muur
+- [ ] PowerPixel op de rechterwand in de badkamer; GND van de 12 V-voeding verbinden met GND van de controller
+- [ ] Testpixel weg, PowerPixel wordt pixel 0 (of erachter in de ketting)
+- [ ] `/settings`: aantal pixels en naam, **`light_on_min`** (bv. 15 min), warme standaardkleur
+- [ ] 's Avonds testen: gaat de strip aan bij beweging in het donker? Zo niet: `ldr_dk2` bijstellen
+- [ ] Radio weer aansluiten (eigen 12 V-driver)
+- [ ] QR-sticker bij de TV kleven, testen met een Android- en een iPhone-telefoon
+- [ ] P1: vermogen van de strip aflezen (TL was 76 W)
+- [ ] Als de Proliphix nog vastliep: splitsing van zijn voeding vernieuwen (PROLIPHIX §13b), herstartteller noteren
+- [ ] Bij aankomst (huisje was leeg): sense box DS en DHT vergelijken met de Proliphix
+- [ ] Sheet: kolom "Reset" de dagen erna (geen BO)
+- [ ] Config exporteren en (gemaskeerd) in `bin/` zetten; het doc voor Pieter bijwerken als er iets veranderde
+
