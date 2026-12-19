@@ -164,6 +164,13 @@ Ysermonde is **van op afstand omgeschakeld naar `192.168.20.x`** (30/11, ±16:15
 - Verbruik: 24 V AC 45 mA of 48 V DC 22 mA (±1 W).
 - **Vervanging (testen):** gestabiliseerde **24 V DC-adapter ≥ 0,5 A**, bv. Mean Well GST25E24 (24 V, 1,04 A, stekkeradapter) of GST25A24 (tafelmodel). Of een **passieve 24 V PoE-injector** (data + stroom in één kastje, + op blauw / − op bruin). **Eerst de polariteit van de bestaande opstelling meten** en hetzelfde aansluiten.
 - Toetsing: zakt de herstartteller in `/advanced` (±4/dag) na de vervanging, dan was het de voeding.
+- **Huidige opstelling (gezien 19/12):** adapter **Ohmeron GS2407, 24 V DC / 750 mA**, rechtstreeks op de netwerkkabel gesplitst; de splitsing is **met tape omwikkeld** (>20 jaar oud). Werkt nog, niet geopend.
+- **Verdachten bij herstarts/vastlopen, in volgorde:** (1) de **getapete splitsing** (oxidatie/los contact geeft dezelfde symptomen als een slechte voeding); (2) uitgedroogde **elco's** in de adapter (meer rimpel, korte dips); (3) de Proliphix zelf.
+- **Verbeterideeën (bij problemen):**
+  1. Splitsing vernieuwen: solderen + krimpkous, of een **DC-bus 5,5/2,1 mm** op de kabel, zodat de adapter voortaan zonder knippen te vervangen is.
+  2. Adapter vervangen door een nieuwe **24 V DC ≥ 1 A** (bv. Mean Well GST25E24, ±€ 30).
+  3. Extra buffer-**elco** bij de splitsing of aan de thermostaatkant: **470–1000 µF, ≥ 35 V, low-ESR**, tussen + en − (streep = min), in krimpkous.
+  Advies: 1 + 2 samen; 3 is dan meestal niet nodig. Effect controleren met de herstartteller.
 
 ## 7. Nog te weten
 
