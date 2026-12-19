@@ -155,6 +155,16 @@ Ysermonde is **van op afstand omgeschakeld naar `192.168.20.x`** (30/11, ±16:15
 - **Beslist 14/12 (Filip):** niet verder zoeken (in Ysermonde geen Tailscale). De Proliphix mag af en toe herstarten: **geen mail meer**, de controller telt de herstarts in NVS (sketch v1.24, `/advanced` → Proliphix-details → Herstarts). Wel mail als hij **langer dan 10 min** niet antwoordt. Test 2 vervalt.
 - ~~**Test 2:**~~ Proliphix-IP leeg laten én port forwarding 8090 in Mijn Telenet uitzetten (±24 u). Daarna forward weer aan + IP invullen → uptime > testduur → scans van buitenaf; anders stroom of het toestel zelf (voeding/24 VAC ter plaatse nakijken).
 
+- **19/12 06:55 – ±09:25:** Proliphix onbereikbaar (lokaal én van buitenaf), controller, P1 en modem werkten gewoon; mail "langer dan 10 min onbereikbaar" kwam om 07:01 (v1.24 werkt). De verwarming liep intussen wellicht gewoon verder (gas brandde 07:35–08:30, ochtendblok 07:30). Om ±09:25 vanzelf weer bereikbaar, zonder ingreep. Op hetzelfde moment (06:55) zakte de RSSI van de controller van −57 naar −65 dBm.
+- **Nieuwe verdachte: de voeding.** De Proliphix krijgt zijn stroom over de netwerkkabel via een **zelfgemaakte injector** (sinds >20 jaar). Na 15–20 jaar drogen elco's uit (in de adapter of in de Proliphix zelf) → spanningsdips/rimpel → herstarts of vastlopen. Vermoeden, niet bewezen.
+
+### 13b. Voeding NT10e (opgezocht 19/12)
+
+- Oorspronkelijk: Proliphix **EPA-20/EPA-60** (passief aansluitblok + wandadapter) = **24 V DC over de vrije paren blauw + bruin** (klemmen 1 en 2 op de basisplaat), jumper **J3 = In**. Nieuwere gidsen: ook **PoE 802.3af** (48 V), dan J3 = Out.
+- Verbruik: 24 V AC 45 mA of 48 V DC 22 mA (±1 W).
+- **Vervanging (testen):** gestabiliseerde **24 V DC-adapter ≥ 0,5 A**, bv. Mean Well GST25E24 (24 V, 1,04 A, stekkeradapter) of GST25A24 (tafelmodel). Of een **passieve 24 V PoE-injector** (data + stroom in één kastje, + op blauw / − op bruin). **Eerst de polariteit van de bestaande opstelling meten** en hetzelfde aansluiten.
+- Toetsing: zakt de herstartteller in `/advanced` (±4/dag) na de vervanging, dan was het de voeding.
+
 ## 7. Nog te weten
 
 - **Poort:** van buitenaf antwoordt de Proliphix op **poort 80** (niet 8081). Lokaal waarschijnlijk ook 80; ter plaatse bevestigen met `http://192.168.20.30/`. Kijk in de modem welke port forwarding er echt naar de Proliphix wijst.

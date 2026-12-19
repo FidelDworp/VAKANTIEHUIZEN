@@ -71,6 +71,7 @@ Eigen reeks **`192.168.20.x`** (thuis `0.x`, Sjalay `50.x`), zodat Tailscale naa
 - **"P1 geen antwoord":** de dongle kreeg na een modemherstart een ander adres → in Mijn Telenet "Home 4a:a1:08" opzoeken en het IP in `/settings` aanpassen.
 - **Van buitenaf onbereikbaar:** altijd testen van buiten het huisnetwerk (gsm op 4G of hotspot); vanop de Wi-Fi van het huisje werkt het publieke IP vaak niet. Is het publieke IP veranderd: Mijn Telenet → WAN-configuratie.
 - **Nooit twee toestellen hetzelfde vaste IP geven** (18/12 kreeg de controller eerst per vergissing `.30` van de Proliphix → IP-conflict).
+- **Proliphix onbereikbaar** terwijl de rest werkt (19/12 06:55–09:25, vanzelf hersteld): stekker van de injector 10 s uit. Voeding = zelfgemaakte injector, 24 V DC over blauw/bruin; vervangen bij aanhoudende problemen, zie [PROLIPHIX §13b](PROLIPHIX.md).
 - **Proliphix herstart** ±4× per dag uit zichzelf; de controller telt dat (`/advanced`) zonder mail. Een mail komt pas als hij langer dan 10 min onbereikbaar is. Zie [PROLIPHIX §13](PROLIPHIX.md).
 - **OTA van op afstand** kan via poort 8080; liefst als er niemand in het huisje is.
 
