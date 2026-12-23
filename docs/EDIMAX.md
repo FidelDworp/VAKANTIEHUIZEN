@@ -56,7 +56,7 @@ Nog niet geweten: volgt de plug als de router van **kanaal** wisselt? Veiligst: 
 
 ## 4. Protocol
 
-`POST http://<ip>:10000/smartplug.cgi`, basic auth met de fabriekslogin. Getest op 23/12/2026 met `curl`: schakelen (`OK`) en vermogen uitlezen. De toestand opvragen (`Device.System.Power.State` met `get`) is bekend van bestaande scripts, op deze plug nog niet getest.
+`POST http://<ip>:10000/smartplug.cgi`, basic auth met de fabriekslogin. Getest op 23/12/2026 met `curl` op de echte plug: schakelen (`OK`), toestand opvragen (`Device.System.Power.State` met `get` → `ON`/`OFF`) en vermogen uitlezen. Nog te doen: meting met een echte belasting.
 
 ```
 <?xml version="1.0" encoding="UTF8"?><SMARTPLUG id="edimax"><CMD id="setup"><Device.System.Power.State>ON</Device.System.Power.State></CMD></SMARTPLUG>
