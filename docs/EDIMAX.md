@@ -19,7 +19,7 @@ Oude wifi-plug (V1.0, 2014, firmware 1.03, 16 A, energiemeting). Vanaf sketch **
 - Lukt het uitschakelen niet (wifi weg), dan probeert de controller het elke minuut opnieuw tot de plug "uit" meldt.
 - Na een herstart van de controller begint de tijd opnieuw te lopen.
 - **Gemak, geen brandbeveiliging:** zonder controller of wifi gaat hij niet vanzelf uit.
-- Led bij de schakelaar groen = stopcontact aan. Onderste led traag groen = wifi in orde, geen cloud (normaal).
+- Led bij de schakelaar groen = stopcontact aan. Onderste led groen (traag of constant) = wifi in orde.
 
 ## 3. De plug op een ander wifi zetten
 
@@ -41,8 +41,9 @@ nvc set Device.LAN.2G.Repeater.Security.WPAPSK.PSKFormat Passphrase
 nvc set Device.LAN.Client.Static.IPAddress 192.168.50.15
 nvc set Device.LAN.Client.Static.NetMask 255.255.255.0
 nvc set Device.LAN.Client.Static.Gateway 192.168.50.1
-nvc set Device.LAN.Client.Static.DNS1 192.168.50.1
-nvc set Device.LAN.Client.Static.DNS2 8.8.8.8
+nvc set Device.LAN.Client.Static.DNS1 8.8.8.8
+nvc set Device.LAN.Client.Static.DNS2 192.168.50.1
+nvc set Device.System.Cloud.Server.Address 127.0.0.1
 nvc set Device.LAN.Client.Mode FIXED
 nvc set Device.Test.HiddenPage.Enable ON
 nvc set Device.LAN.2G.APMode LiteRepeater
@@ -54,7 +55,11 @@ nvc set Device.LAN.2G.APMode LiteRepeater
 
 Nog niet geweten: volgt de plug als de router van **kanaal** wisselt? Veiligst: vast kanaal op de MR600.
 
-**Meting enkel met een juiste klok (gevonden 23/12).** Zonder tijd (na een start staat de klok op 1 januari) geeft de plug altijd 0 A / 0 W, zonder foutmelding, zelfs met een waterkoker. Na `date -s "JJJJ-MM-DD uu:mm:ss"` via telnet mat hij meteen ± 8,0 A / 1760 W. Die tijd is weg na een herstart. **Nog op te lossen:** met het vaste IP haalt de plug geen tijd van het internet (vermoedelijk DNS). Schakelen, de knop volgen en "automatisch uit" werken zonder klok; de webpagina toont dan 0 W.
+**Meting enkel met een juiste klok (23/12).** Zonder tijd (na een start staat de klok op 1 januari) geeft de plug altijd 0 A / 0 W, zonder foutmelding. Hij haalt de tijd zelf van het internet, maar gebruikt **enkel DNS1**: daarom **`8.8.8.8` als eerste**. Met de Telenet-router als DNS1 bleef de klok op 1 januari en de meting op 0. Opgelost en getest na een herstart: waterkoker 8,03 A / 1763 W. De eerste minuten na een stroomonderbreking kan er nog 0 W staan; een wijziging is soms pas na 10 à 30 s zichtbaar. Het uur van de plug is verkeerd (andere tijdzone), dat stoort niet.
+
+`Cloud.Server.Address 127.0.0.1` is bedoeld om de plug niet met de cloud van Edimax te laten verbinden (fabriekswachtwoord).
+
+Schakelen, de knop volgen en "automatisch uit" werken ook zonder klok.
 
 ## 4. Protocol
 
