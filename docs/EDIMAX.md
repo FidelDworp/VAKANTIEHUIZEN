@@ -54,9 +54,11 @@ nvc set Device.LAN.2G.APMode LiteRepeater
 
 Nog niet geweten: volgt de plug als de router van **kanaal** wisselt? Veiligst: vast kanaal op de MR600.
 
+**Meting enkel met een juiste klok (gevonden 23/12).** Zonder tijd (na een start staat de klok op 1 januari) geeft de plug altijd 0 A / 0 W, zonder foutmelding, zelfs met een waterkoker. Na `date -s "JJJJ-MM-DD uu:mm:ss"` via telnet mat hij meteen ± 8,0 A / 1760 W. Die tijd is weg na een herstart. **Nog op te lossen:** met het vaste IP haalt de plug geen tijd van het internet (vermoedelijk DNS). Schakelen, de knop volgen en "automatisch uit" werken zonder klok; de webpagina toont dan 0 W.
+
 ## 4. Protocol
 
-`POST http://<ip>:10000/smartplug.cgi`, basic auth met de fabriekslogin. Getest op 23/12/2026 met `curl` op de echte plug: schakelen (`OK`), toestand opvragen (`Device.System.Power.State` met `get` → `ON`/`OFF`) en vermogen uitlezen. Nog te doen: meting met een echte belasting.
+`POST http://<ip>:10000/smartplug.cgi`, basic auth met de fabriekslogin. Getest op 23/12/2026 met `curl` op de echte plug: schakelen (`OK`), toestand opvragen (`Device.System.Power.State` met `get` → `ON`/`OFF`) en vermogen uitlezen.
 
 ```
 <?xml version="1.0" encoding="UTF8"?><SMARTPLUG id="edimax"><CMD id="setup"><Device.System.Power.State>ON</Device.System.Power.State></CMD></SMARTPLUG>
