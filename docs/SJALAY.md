@@ -112,7 +112,7 @@ Handgeschreven instructie van Filip (25/10/2026), ook in de ketelkast bij de gel
 |---|---|
 | 4G-router | TP-Link Archer MR600 (Telenet ONE data-SIM), `192.168.50.1` |
 | Subnet | `192.168.50.0/24`: DHCP-pool `.100–.199`, vaste IP's `.2–.99` (op 28/09 hernummerd van `192.168.1.0/24`, omdat Zarlardinge hetzelfde subnet gebruikte) |
-| Vaste IP's | Pi `.2` · controller `.10` · Shelly-stopcontacten `.11–.14` |
+| Vaste IP's | Pi `.2` · controller `.10` · Shelly-stopcontacten `.11–.14` · Edimax "Koffie" `.15` (gepland, [EDIMAX](EDIMAX.md)) |
 | mDNS | `sjalay.local` |
 
 - **Raspberry Pi 3B+** is **Tailscale subnet router** voor `192.168.50.0/24`: het hele Sjalay-netwerk is van overal bereikbaar zonder port forwarding. Setup: Raspberry Pi OS 64-bit, `sudo tailscale up --advertise-routes=192.168.50.0/24 --accept-dns=false`, IP-forwarding aan, route goedgekeurd in de adminconsole (`rpi-fidel-sjalay`). SSH: `ssh pi@192.168.50.2` of via Tailscale `ssh pi@100.77.122.107` (headless, geen VNC). Geen USB-lezer op de Pi gebruiken.
@@ -168,6 +168,7 @@ Volgend bezoek, één ding tegelijk, daarna telkens enkele dagen kijken:
 
 **Bezoek 10–11/12/2026 (Sheet):** na een power cycle werkte de DHT22 weer, maar liep 's avonds telkens na **25–45 min** vast (19:53, 20:43); elke keer kwam hij terug door de **RJ45 aan de RoomSense even uit te trekken** (= sensor stroomloos). Na de laatste keer (±20:55) liep hij **meer dan 12 u zonder fout**, met dezelfde (oude) voeding. Geen schakelende verbruikers op die momenten (CV, SWW, lampen); de houtkachel staat 5 m van de RoomSense. **Hoofdverdachte: slecht contact in de RJ45-verbinding.** Volgende stap: afwachten; loopt hij weer vast: uur noteren, 3,3 V aan de DHT-pin meten, RJ45 aan beide kanten aandrukken of vervangen. Pas daarna de nieuwe voeding (5 V / 2 A, enkel de 5 V-uitgang) als verbetering.
 
+- [ ] **Koffie (Edimax):** OTA v1.30, plug op het wifi zetten met `.15`, pixel 4 instellen ([EDIMAX](EDIMAX.md) §1 en §3).
 - [ ] **Netwerkkabel meebrengen** (kort, ±0,5 m) voor de Raspberry Pi ↔ LAN-poort van de MR600 (zie B2).
 - [ ] **Reserve-DHT22 meebrengen** (er was er geen bij op 12/12).
 - [ ] **Dauwpuntbeveiliging weer AAN** in `/settings` zodra de DHT22 weer meet (14/12 uitgezet door Filip: de DHT22 viel uit om ±03:10 en de beveiliging rekende met een verouderd dauwpunt → setpoint 7,2 °C).
