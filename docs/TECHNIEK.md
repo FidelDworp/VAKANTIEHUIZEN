@@ -48,7 +48,7 @@ Opgeslagen in NVS (naamruimte `sjalay-cfg`). Seriële monitor: binnen 5 s na de 
 - **Verwarming (relais 1):** automatisch met `effectief setpoint = max(setpoint, dauwpunt + marge)` (dauwpuntbeveiliging uit: `= setpoint`) en hysterese (standaard 1,0 °C). Geforceerd **uit** bij kamer ≥ 30 °C en zolang de kamertemperatuur niet betrouwbaar is (ook bij de opstart, tot de eerste geldige meting; ook in handmatige modus). Het getal tussen haakjes op de landingspagina is het effectieve setpoint.
 - **SWW (relais 2):** setpoint 10–60 °C, hysterese standaard 5,0 °C. Geforceerd uit bij boiler ≥ 60 °C of een defecte boilersensor.
 - **Kamertemperatuur:** primaire DS18B20 → terugval DHT22 (enkel als de laatste geldige meting jonger is dan 5 min) → beide weg = relais 1 uit. Geldige meetbereiken vanaf −10 °C (vorst blijft meetbaar). Een sensor geldt als ontbrekend na 3 mislukte lezingen.
-- **Verlichting:** pixel 0 = AUTO (aan bij beweging + donker), MANUEEL of bed-modus (altijd uit); pixels 1+ manueel. Elke pixel schakelt 0–3 stopcontacten mee: Edimax (`E` voor het IP, v1.30, [EDIMAX](EDIMAX.md)) of Shelly's (`http://<ip>/relay/0?turn=on|off`). v1.21: elke minuut ook hun meting (Gen2/3 `/rpc/Switch.GetStatus?id=0`, Gen1 `/meter/0`) → verbruik per lamp. LDR: 0 = donker, 100 = fel.
+- **Verlichting:** pixel 0 = AUTO (aan bij beweging + donker), MANUEEL of bed-modus (altijd uit); pixels 1+ manueel. Elke pixel schakelt 0–3 Shelly's mee (`http://<ip>/relay/0?turn=on|off`). v1.21: elke minuut ook hun meting (Gen2/3 `/rpc/Switch.GetStatus?id=0`, Gen1 `/meter/0`) → verbruik per lamp. LDR: 0 = donker, 100 = fel.
 
 ## 6. Robuustheid en diagnose
 

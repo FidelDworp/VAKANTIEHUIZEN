@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.30 — 23 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.29 — 18 dec 2026
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,10 +13,7 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.30: Edimax SP-2101W als stopcontact van een pixel ("E" voor het IP in /settings, bv.
-//   E192.168.50.15:Koffie): schakelen, meten en de knop op de plug volgen (elke minuut). Nieuw per pixel (vanaf 1):
-//   "automatisch uit na ... min" (0 = nooit), ook voor Shelly's.
-// v1.29: verbruik per dag (v1.25) wordt nu echt in NVS bewaard (eigen begin/end; de globale
+// Huidige versie v1.29: verbruik per dag (v1.25) wordt nu echt in NVS bewaard (eigen begin/end; de globale
 //   preferences is buiten setup en handlers gesloten). Zonder deze fix begon "vandaag" na elke herstart op 0.
 // v1.28: /advanced met dezelfde symbolen als de landingspagina: weekschema van de Proliphix
 //   (🌅 ☀️ 🌆 🌙 in de koppen, temperaturen als 18° / 18,5°, huidig blok met ✋/🔒, volgend blok met ⏭),
@@ -129,7 +126,6 @@ const CfgLabel CFG_LABELS[] = {
   {"au_ext",        "Landingspagina van buitenaf open (1 = ja)", 's', 'b'},
   {"pixel_nick_*",  "Pixel %d: naam", 's', 's'},
   {"shelly_*",      "Pixel %d: Shelly's (ip:naam)", 's', 's'},
-  {"poff_*",        "Pixel %d: automatisch uit na (min, 0 = nooit)", 's', 'i'},   // v1.30
   {"ds_count",      "DS18B20: aantal geregistreerd", 's', '-'},
   {"ds_addr_*",     "DS18B20 %d: adres", 's', '-'},
   {"ds_nick_*",     "DS18B20 %d: naam", 's', 's'},
@@ -175,7 +171,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.30"
+#define VH_VERSION "1.29"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -493,17 +489,6 @@ char shelly_ip[MAX_PIXELS][MAX_SHELLY_PER_PIXEL][16];
 char shelly_nick[MAX_PIXELS][MAX_SHELLY_PER_PIXEL][24];
 int shelly_count[MAX_PIXELS] = {0};
 bool prev_pixel_on[MAX_PIXELS] = {false};   // voor rand-detectie: enkel sturen bij effectieve wissel
-
-// v1.30: Edimax SP-2101W ("E" voor het IP): XML via POST op poort 10000, fabriekslogin (enkel lokaal netwerk).
-// Automatisch uit per pixel (vanaf pixel 1), geldt voor elk stopcontact.
-#define EDIMAX_USER "admin"
-#define EDIMAX_PASS "1234"
-#define PIXEL_OFF_MAX 720
-bool sh_edimax[MAX_PIXELS][MAX_SHELLY_PER_PIXEL] = {{false}};
-bool edi_off_retry[MAX_PIXELS][MAX_SHELLY_PER_PIXEL] = {{false}};   // UIT niet bevestigd -> bij de volgende uitlezing opnieuw
-int pixel_off_min[MAX_PIXELS] = {0};                 // 0 = nooit
-unsigned long pixel_on_ms[MAX_PIXELS] = {0};         // millis() waarop de pixel aanging (geldig als pixel_timing)
-bool pixel_timing[MAX_PIXELS] = {false};
 
 // v1.21: verbruik lampen via de Shelly's (per pixel max. MAX_SHELLY_PER_PIXEL)
 float sh_w[MAX_PIXELS][MAX_SHELLY_PER_PIXEL];        // vermogen nu (W); NAN = onbekend
@@ -1235,12 +1220,8 @@ void parseShellyConfig(int idx) {
   while (entry != NULL && shelly_count[idx] < MAX_SHELLY_PER_PIXEL) {
     while (*entry == ' ') entry++;  // spaties na komma negeren
     char *colon = strchr(entry, ':');
-    bool edi = (*entry == 'E' || *entry == 'e');   // v1.30
-    if (edi) entry++;
-    if (colon != NULL && colon > entry) {
+    if (colon != NULL && colon != entry) {
       *colon = '\0';
-      sh_edimax[idx][shelly_count[idx]] = edi;
-      edi_off_retry[idx][shelly_count[idx]] = false;
       strlcpy(shelly_ip[idx][shelly_count[idx]], entry, sizeof(shelly_ip[idx][0]));
       strlcpy(shelly_nick[idx][shelly_count[idx]], colon + 1, sizeof(shelly_nick[idx][0]));
       shelly_count[idx]++;
@@ -1272,74 +1253,8 @@ void sendShellyCommand(const char* ip, bool on) {
   }
 }
 
-// ============== v1.30: EDIMAX SP-2101W (firmware 1.03) ==============
-// Eén opdracht: POST van <CMD id="get|setup">...</CMD> naar /smartplug.cgi. true = HTTP 200.
-static bool edimaxPost(const char *ip, const char *id, const char *body, String &resp) {
-  WiFiClient client; HTTPClient http;
-  char url[56]; snprintf(url, sizeof(url), "http://%s:10000/smartplug.cgi", ip);
-  http.setConnectTimeout(1000); http.setTimeout(3000);
-  if (!http.begin(client, url)) return false;
-  http.setAuthorization(EDIMAX_USER, EDIMAX_PASS);
-  http.addHeader("Content-Type", "application/x-www-form-urlencoded");   // zoals curl -d (getest 23/12)
-  String x = "<?xml version=\"1.0\" encoding=\"UTF8\"?><SMARTPLUG id=\"edimax\"><CMD id=\"";
-  x += id; x += "\">"; x += body; x += "</CMD></SMARTPLUG>";
-  int code = http.POST(x);
-  resp = (code == 200) ? http.getString() : String();
-  http.end();
-  return code == 200;
-}
-static bool edimaxSwitch(const char *ip, bool on) {
-  String resp;
-  bool ok = edimaxPost(ip, "setup", on ? "<Device.System.Power.State>ON</Device.System.Power.State>"
-                                       : "<Device.System.Power.State>OFF</Device.System.Power.State>", resp);
-  ok = ok && resp.indexOf(">OK<") >= 0;
-  Serial.printf("[Edimax] %s %s -> %s\n", ip, on ? "aan" : "uit", ok ? "OK" : "mislukt");
-  return ok;
-}
-// Toestand (aan/uit) en vermogen (W; NAN als enkel de meting mislukt). false = geen geldig antwoord.
-static bool edimaxRead(const char *ip, bool &on, float &w) {
-  String resp;
-  if (!edimaxPost(ip, "get", "<Device.System.Power.State></Device.System.Power.State>", resp)) return false;
-  int a = resp.indexOf("<Device.System.Power.State>");
-  if (a < 0) return false;
-  a += 27;
-  if (resp.startsWith("ON", a)) on = true;
-  else if (resp.startsWith("OFF", a)) on = false;
-  else return false;
-  w = on ? NAN : 0.0f;
-  if (on && edimaxPost(ip, "get", "<NOW_POWER><Device.System.Power.NowPower></Device.System.Power.NowPower></NOW_POWER>", resp)) {
-    a = resp.indexOf("<Device.System.Power.NowPower>");
-    if (a >= 0) { char c = resp[a + 30]; if (c >= '0' && c <= '9') w = resp.substring(a + 30).toFloat(); }
-  }
-  return true;
-}
-
 void sendShellyForPixel(int idx, bool on) {
-  for (int i = 0; i < shelly_count[idx]; i++) {
-    if (sh_edimax[idx][i]) edi_off_retry[idx][i] = !edimaxSwitch(shelly_ip[idx][i], on) && !on;   // v1.30
-    else sendShellyCommand(shelly_ip[idx][i], on);
-  }
-}
-
-// v1.30: pixel (vanaf 1) vanuit de loop zetten en bewaren; de rand-detectie in loop() stuurt de stopcontacten.
-static void pixelSetFromLoop(int idx, bool on) {
-  if (idx < 1 || idx >= pixels_num || pixel_on[idx] == on) return;
-  pixel_on[idx] = on;
-  char okey[24]; snprintf(okey, sizeof(okey), "pixel_on_%d", idx);
-  Preferences pl;
-  if (pl.begin("sjalay-cfg", false)) { pl.putBool(okey, on); pl.end(); }
-}
-// v1.30: automatisch uit na pixel_off_min minuten. Elke loop-cyclus, vóór het versturen.
-void pixelAutoOff() {
-  for (int i = 1; i < pixels_num; i++) {
-    if (!pixel_on[i]) { pixel_timing[i] = false; continue; }
-    if (!pixel_timing[i]) { pixel_on_ms[i] = millis(); pixel_timing[i] = true; }
-    if (pixel_off_min[i] > 0 && millis() - pixel_on_ms[i] >= (unsigned long)pixel_off_min[i] * 60000UL) {
-      Serial.printf("[PIX] pixel %d automatisch uit na %d min\n", i, pixel_off_min[i]);
-      pixelSetFromLoop(i, false);
-      pixel_timing[i] = false;
-    }
-  }
+  for (int i = 0; i < shelly_count[idx]; i++) sendShellyCommand(shelly_ip[idx][i], on);
 }
 
 // Bouwt het label-achtervoegsel voor de statuspagina, bv. " → Keukenlamp, Tafellamp".
@@ -1434,24 +1349,7 @@ void lampPoll() {
     if (px >= pixels_num || sl >= shelly_count[px]) continue;
     setStage(STG_SHELLY);
     float w, wh;
-    if (sh_edimax[px][sl]) {                       // v1.30: Edimax: toestand volgen + vermogen optellen
-      bool before = pixel_on[px], st = false;
-      if (edimaxRead(shelly_ip[px][sl], st, w)) {
-        unsigned long t = millis();
-        if (!isnan(w)) {
-          if (sh_ok_ms[px][sl] && t - sh_ok_ms[px][sl] < LAMP_FRESH_MS)
-            lamp_wh[px] += w * (float)(t - sh_ok_ms[px][sl]) / 3600000.0f;
-          sh_ok_ms[px][sl] = t ? t : 1;
-        }
-        sh_w[px][sl] = w;
-        // Enkel volgen als er intussen niets bediend werd op de webpagina
-        if (pixel_on[px] == before && prev_pixel_on[px] == before) {
-          if (!st) edi_off_retry[px][sl] = false;
-          if (st && edi_off_retry[px][sl]) edi_off_retry[px][sl] = !edimaxSwitch(shelly_ip[px][sl], false);
-          else if (px >= 1 && st != before) pixelSetFromLoop(px, st);
-        }
-      } else sh_w[px][sl] = NAN;
-    } else if (shellyRead(shelly_ip[px][sl], sh_gen[px][sl], w, wh)) {
+    if (shellyRead(shelly_ip[px][sl], sh_gen[px][sl], w, wh)) {
       sh_w[px][sl] = w;
       sh_ok_ms[px][sl] = millis();
       if (!isnan(wh)) {
@@ -2575,8 +2473,6 @@ void loadPixelConfigFromNVS() {
     char skey[16]; snprintf(skey, sizeof(skey), "shelly_%d", i);
     String stmp = preferences.getString(skey, "");
     strlcpy(shelly_cfg[i], stmp.c_str(), sizeof(shelly_cfg[i]));
-    char fkey[16]; snprintf(fkey, sizeof(fkey), "poff_%d", i);   // v1.30
-    pixel_off_min[i] = constrain(preferences.getInt(fkey, 0), 0, PIXEL_OFF_MAX);
   }
   preferences.end();
   updateFadeInterval();
@@ -3151,7 +3047,7 @@ void handleStatus(AsyncWebServerRequest *request) {
   // ontwerpkeuze (zie README sectie F), maar was voorheen onzichtbaar in de UI:
   // een AAN-toggle die genegeerd wordt omdat bed-modus actief staat, leek een bug.
   // Nu een expliciete statusrij + snelknop, zodat dit meteen duidelijk is.
-  char shellyLbl[200];
+  char shellyLbl[140];
   buildShellyLabel(0, shellyLbl, sizeof(shellyLbl));
   p->printf("<tr id=\"row-p0bed\" style=\"display:%s\"><td class=\"label\">&nbsp;&nbsp;%s%s</td>"
     "<td class=\"value\" colspan=\"2\"><span class=\"dot\" style=\"background:#bbb\"></span> "
@@ -3174,13 +3070,6 @@ void handleStatus(AsyncWebServerRequest *request) {
     (!bed && pixel0_mode == 0) ? "" : "none", pixel_nicknames[0], shellyLbl, pixel_on[0] ? hexcol : "#bbb");
   for (int i = 1; i < pixels_num; i++) {
     buildShellyLabel(i, shellyLbl, sizeof(shellyLbl));
-    if (pixel_off_min[i] > 0) {   // v1.30: resterende tijd (bij het laden van de pagina)
-      size_t n = strlen(shellyLbl);
-      unsigned long el = (pixel_on[i] && pixel_timing[i]) ? (millis() - pixel_on_ms[i]) / 60000UL : 0;
-      int left = max(0, pixel_off_min[i] - (int)el);
-      if (pixel_on[i]) snprintf(shellyLbl + n, sizeof(shellyLbl) - n, "<br><small>uit over %d min</small>", left);
-      else             snprintf(shellyLbl + n, sizeof(shellyLbl) - n, "<br><small>auto-uit %d min</small>", pixel_off_min[i]);
-    }
     p->printf("<tr><td class=\"label\">&nbsp;&nbsp;%s%s</td><td class=\"value\"><span class=\"dot pixdot\" data-idx=\"%d\" style=\"background:%s\"></span></td>"
       "<td class=\"control\"><form action=\"/toggle_pixel\" method=\"get\" onsubmit=\"event.preventDefault();submitAjax(this);\">"
       "<input type=\"hidden\" name=\"idx\" value=\"%d\">"
@@ -3193,7 +3082,7 @@ void handleStatus(AsyncWebServerRequest *request) {
   // v1.21: verbruik lampen (Shelly-metingen)
   if (lampAnyShelly()) {
     const char* TH3 = "<td class=\"value\" style=\"background:none;color:#369;font-weight:bold;\">";
-    p->printf("<div class=\"group-title\">Verbruik stopcontacten</div><table>"
+    p->printf("<div class=\"group-title\">Verbruik lampen (Shelly)</div><table>"
       "<tr><td class=\"label\"></td>%sNu</td>%sVerbruik</td>%sStatus</td></tr>", TH3, TH3, TH3);
     float tw = 0, twh = 0; bool tany = false;
     for (int i = 0; i < pixels_num; i++) {
@@ -3492,13 +3381,10 @@ void handleSettings(AsyncWebServerRequest *request) {
   for (int i = 0; i < pixels_num; i++) {
     p->printf("<tr><td class=\"label\">Pixel %d%s</td><td class=\"control\"><input type=\"text\" name=\"pnick%d\" value=\"%s\" maxlength=\"31\"></td></tr>",
       i, i == 0 ? " (MOV1)" : "", i, pixel_nicknames[i]);
-    p->printf("<tr><td class=\"label\">&nbsp;&nbsp;Shelly's (ip:naam,ip:naam)<br><span style=\"font-size:11px;color:#888;\">Edimax: E voor het ip</span></td>"
+    p->printf("<tr><td class=\"label\">&nbsp;&nbsp;Shelly's (ip:naam,ip:naam)</td>"
       "<td class=\"control\"><input type=\"text\" name=\"pshelly%d\" value=\"%s\" maxlength=\"%d\" "
       "placeholder=\"192.168.0.50:Keuken\" style=\"width:95%%;\"></td></tr>",
       i, shelly_cfg[i], SHELLY_CFG_LEN - 1);
-    if (i > 0) p->printf("<tr><td class=\"label\">&nbsp;&nbsp;Automatisch uit na<br><span style=\"font-size:11px;color:#888;\">0 = nooit</span></td>"   // v1.30
-      "<td class=\"control\"><input type=\"number\" name=\"poff%d\" min=\"0\" max=\"%d\" value=\"%d\" style=\"width:60px;\"> min</td></tr>",
-      i, PIXEL_OFF_MAX, pixel_off_min[i]);
   }
   p->print("</table>");
 
@@ -3726,11 +3612,6 @@ void handleSaveSettings(AsyncWebServerRequest *request) {
       String v = request->getParam(sname)->value();
       char skey[16]; snprintf(skey, sizeof(skey), "shelly_%d", i);
       preferences.putString(skey, v);
-    }
-    char fname[16]; snprintf(fname, sizeof(fname), "poff%d", i);   // v1.30
-    if (i > 0 && request->hasParam(fname)) {
-      char fkey[16]; snprintf(fkey, sizeof(fkey), "poff_%d", i);
-      preferences.putInt(fkey, constrain(request->getParam(fname)->value().toInt(), 0, PIXEL_OFF_MAX));
     }
   }
   for (int i = 0; i < ds_count; i++) {
@@ -4493,7 +4374,6 @@ void loop() {
   // Shelly-koppeling: enkel versturen bij een effectieve aan/uit-wissel van een pixel
   // (rand-detectie, goedkoop elke cyclus; de HTTP-call zelf gebeurt dus zelden).
   setStage(STG_SHELLY);
-  pixelAutoOff();   // v1.30
   if (!ap_mode_active) {
     for (int i = 0; i < pixels_num; i++) {
       if (pixel_on[i] != prev_pixel_on[i]) {

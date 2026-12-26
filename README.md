@@ -45,7 +45,6 @@ Zoals ze nu in `/settings` staan (volledige lijst: de configbestanden in `bin/`,
 | [`docs/CONTROLLER_VERVANGEN.md`](docs/CONTROLLER_VERVANGEN.md) | **Maarten**, iedereen | **Defecte controller vervangen**, stap voor stap, zonder programmeerkennis (firmware via de browser, Wi-Fi instellen, configbestand terugzetten) |
 | [`docs/YSERMONDE.md`](docs/YSERMONDE.md) | Filip | Installatie Ysermonde: shield v1.0 en relais, meters en HomeWizard P1, netwerk (lessen + beslissing 192.168.20.x), **checklist vóór vertrek en ter plaatse** |
 | [`docs/PROLIPHIX.md`](docs/PROLIPHIX.md) | Filip, Claude | **Plan v1.18:** verwarming Ysermonde bedienen via de web-API van de Proliphix-thermostaat (OID's, werking, veiligheid, Terminal-test) |
-| [`docs/EDIMAX.md`](docs/EDIMAX.md) | Filip, Claude | Edimax SP-2101W (koffie, Sjalay): instellen, wifi zonder app, protocol |
 | [`docs/TECHNIEK.md`](docs/TECHNIEK.md) | Filip, Claude | Gemeenschappelijke techniek: compileren en OTA, pinnen, pagina's en endpoints, instellingen, regeling, sensoren en robuustheid, `/json`-sleutels, Google Sheet en Apps Script, netwerkregels, geleerde lessen |
 | [`docs/OVERDRACHT.md`](docs/OVERDRACHT.md) | Claude (nieuw gesprek) | Werkwijze, huidige stand, planning (v1.15 login → SCD41 → watermeter) en open punten |
 | [`docs/VERSIEGESCHIEDENIS.md`](docs/VERSIEGESCHIEDENIS.md) | Filip, Claude | Alle versies van sketch en Apps Script |

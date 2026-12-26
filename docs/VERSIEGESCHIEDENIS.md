@@ -4,12 +4,6 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
-### v1.30 (23dec26) — Edimax SP-2101W en automatisch uit
-- **Edimax als stopcontact van een pixel:** `E` voor het IP in het Shelly-veld (bv. `E192.168.50.15:Koffie`). Schakelen, toestand en vermogen via XML op poort 10000 ([EDIMAX](EDIMAX.md)). De controller volgt de knop op de plug (elke minuut) en telt het verbruik zelf op uit het vermogen. Mislukt UIT, dan elke minuut opnieuw.
-- **Automatisch uit na … min** per pixel (vanaf pixel 1, 0 = nooit), ook voor Shelly's. NVS `poff_<n>`, in de config-export. `/advanced` toont de resterende tijd. Na een herstart van de controller begint de tijd opnieuw.
-- Voor Shelly's zonder "automatisch uit" verandert er niets. `/json` ongewijzigd (Edimax telt mee in `pw`/`kwh`).
-- Getest met een nagebootste plug (knop, auto-uit, plug onbereikbaar); **nog te testen met de echte plug**.
-
 ### v1.29 (18dec26) — verbruik per dag echt bewaard
 - Fout uit v1.25: `p1DayTick()` schreef met de globale `preferences` terwijl die gesloten was (de sketch opent NVS per gebruik met begin/end). De schrijfacties mislukten zonder melding: na een herstart begon "vandaag" opnieuw op 0 en was "gisteren" weg. Nu met een eigen `Preferences` + begin/end, zoals de herstartteller van de Proliphix. Gezien doordat `en_*` ontbrak in de config-export.
 

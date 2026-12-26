@@ -29,7 +29,7 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 **Gesprek 9–12/12 (bezoek Sjalay):**
 - Script v1.9 + sketch v1.22 (kolommen essentie eerst) en **v1.23** (DS-namen/-rollen aan het adres) op beide borden; configs in `bin/` (11/12, Wi-Fi-naam en publiek IP gemaskeerd).
 - **Les DS18B20:** namen/rollen hingen aan het volgnummer; herscan nummerde opnieuw → verwisseld (opgelost in v1.23). Herbenoemen enkel op adres, nooit op gevoel (zie SJALAY §B5).
-- **Les OTA:** op 11/12 per vergissing de VAKANTIEHUIZEN-bin op de **B&B** (ROOM-controller, `192.168.0.75`) gezet → AP-modus, offline. Herstel thuis via USB met de Arduino IDE (to-do 2a in de ROOM-overdracht). Daarom de **OTA-controle op de juiste sketch** (nu gepland als v1.31).
+- **Les OTA:** op 11/12 per vergissing de VAKANTIEHUIZEN-bin op de **B&B** (ROOM-controller, `192.168.0.75`) gezet → AP-modus, offline. Herstel thuis via USB met de Arduino IDE (to-do 2a in de ROOM-overdracht). Daarom de **OTA-controle op de juiste sketch** (nu gepland als v1.30).
 - **Les NVS (18/12):** deze sketch opent NVS per gebruik (`preferences.begin`/`end`). Een `put…` buiten zo'n blok mislukt **zonder melding** (v1.25 → fix v1.29). Nieuwe NVS-schrijfacties altijd met eigen begin/end, en controleren via de config-export.
 - **Les buffers (18/12):** `snprintf` in een te kleine buffer kapt stil af (v1.25: `plx_nt` 1380 → 13, "0:13"; fix v1.27). Bij meerdere `/json`-sleutels in één buffer de lengte narekenen of apart wegschrijven.
 - **Open:** (1) ~~rijen vóór 10/12 verdwenen~~ → door Filip zelf gewist (12/12), minder ballast voor de grafieken. (2) Teller **POST-fouten** loopt bij beide controllers op (Sjalay 0 → 61 in één nacht): af en toe gaat een rij verloren; nog te onderzoeken.
@@ -63,10 +63,9 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.27** | Fix: begintijd volgend schemablok werd afgekapt (0:13 i.p.v. 23:00) | 18/12 geschreven; OTA + test |
 | **v1.28** | Symbolen in `/advanced` (weekschema, groepstitels, bed, pixel 0-modus) | 18/12 geschreven; OTA + test |
 | **v1.29** | Fix: verbruik per dag in NVS bewaren (begin/end) | 18/12 geschreven; OTA; controle: `en_day` e.a. in de config-export |
-| **v1.30** | **Edimax SP-2101W** als stopcontact van een pixel + **automatisch uit** per pixel ([EDIMAX](EDIMAX.md)); koffie in de Sjalay | 23/12 geschreven; test thuis met de echte plug (`192.168.0.11`), dan OTA Sjalay |
-| v1.31 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
-| v1.32 | SCD41: CO2 tonen en loggen (key `H`) | later |
-| v1.33 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.32 |
+| v1.30 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
+| v1.31 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.32 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.31 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)
