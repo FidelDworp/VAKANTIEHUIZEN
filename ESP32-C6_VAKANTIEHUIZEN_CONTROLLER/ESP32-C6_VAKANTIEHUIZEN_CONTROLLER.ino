@@ -1,5 +1,5 @@
 // ============================================================================
-// VAKANTIEHUIZEN CONTROLLER — v1.29 — 18 dec 2026
+// VAKANTIEHUIZEN CONTROLLER — v1.30 — 1 jan 2027
 // In Recht: Remote bediening WOLF-ketel (F/CNK/U-25) + SWW-boiler (CB-155) — vakantiehuis
 // Sjalay, Recht — via ESP32-C6 + RoomSense shield + 4G (Telenet ONE / Archer MR600)
 // Filip Delannoy — Zarlar thuisautomatisering
@@ -13,7 +13,13 @@
 //
 // Versiegeschiedenis: docs/VERSIEGESCHIEDENIS.md. Documentatie: README.md en docs/.
 // Versienummers tellen vanaf v1.19 gewoon door (geen letterversies meer).
-// Huidige versie v1.29: verbruik per dag (v1.25) wordt nu echt in NVS bewaard (eigen begin/end; de globale
+// Huidige versie v1.30: vorstbeveiliging op alle temperatuursensoren, altijd actief (niet uit te schakelen).
+//   Zakt één geldige sensor (alle DS18B20's, de DHT22 als die vers is, de Proliphix) onder de vorstgrens
+//   (instelbaar in /settings, standaard 2 °C), dan: relais 1 aan (los van setpoint, modus en dauwpunt), of met
+//   Proliphix een setpoint van grens + 5 °C (minstens 5 °C), zo nodig herhaald. Uit zodra alle sensoren weer
+//   minstens 1 °C boven de grens zitten; Proliphix dan terug naar schema. ❄️ op de landingspagina, rij in
+//   /advanced, /json "fr" en "frt". Geen geldige sensor = geen vorstactie (ongewijzigd veilig gedrag).
+// v1.29: verbruik per dag (v1.25) wordt nu echt in NVS bewaard (eigen begin/end; de globale
 //   preferences is buiten setup en handlers gesloten). Zonder deze fix begon "vandaag" na elke herstart op 0.
 // v1.28: /advanced met dezelfde symbolen als de landingspagina: weekschema van de Proliphix
 //   (🌅 ☀️ 🌆 🌙 in de koppen, temperaturen als 18° / 18,5°, huidig blok met ✋/🔒, volgend blok met ⏭),
@@ -98,6 +104,7 @@ const CfgLabel CFG_LABELS[] = {
   {"hyst_cv",       "Hysterese verwarming (graden C)", 'f', 'f'},
   {"hyst_sww",      "Hysterese SWW (graden C)", 'f', 'f'},
   {"heat_min",      "Minimum kamer-setpoint (graden C)", 's', 'i'},
+  {"frost_lim",     "Vorstgrens alle sensoren (graden C, altijd actief)", 's', 'i'},   // v1.30
   {"sww_min",       "Minimum boiler-setpoint (graden C)", 's', 'i'},
   {"ldr_dk2",       "LDR donker-drempel (0-100, donker onder)", 's', 'i'},
   {"ldr_dark",      "LDR donker-drempel, oude schaal (voor v1.7, niet meer gebruikt)", 's', '-'},
@@ -171,7 +178,7 @@ String getJSON();   // v1.9: voorwaartse declaratie (wordt gebruikt vóór de de
 #include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 
-#define VH_VERSION "1.29"
+#define VH_VERSION "1.30"
 
 // ============== PIN DEFINITIONS (actief) ==============
 #define DHT_PIN      6   // IO6  - DHT22 data
@@ -308,6 +315,14 @@ bool sww_auto = false;            // false = handmatige modus (default)
 bool relay2_manual = false;       // gewenste relais2-staat in handmatige modus
 int boiler_setpoint = 40;         // gewenste boilertemp (sww_min-60)
 int heat_min = 5;                 // v1.8: minimum kamer-setpoint (2-25), bewakingsdrempel
+// v1.30: vorstbeveiliging op alle sensoren (altijd actief)
+int frost_lim = 2;                // vorstgrens (1-10 °C)
+#define FROST_OFF_DELTA 1.0f      // uit zodra alle sensoren >= grens + 1 °C
+bool frost_active = false;
+float frost_min_t = NAN;          // laagste geldige sensortemperatuur
+char frost_src[48] = "";          // naam van die sensor
+bool frost_plx_set = false;       // Proliphix-setpoint door de vorstbeveiliging gezet
+unsigned long frost_plx_last = 0; // laatste vorst-setpoint naar de Proliphix
 int sww_min  = 10;                // v1.8: minimum boiler-setpoint (3-50), bewakingsdrempel
 bool sww_on = false;              // huidige relais2-staat
 float hyst_sww = 5.0;             // hysteresisband SWW (°C, symmetrisch rond setpoint)
@@ -1037,6 +1052,47 @@ void readAllSensors() {
 // Veiligheid (ALTIJD actief, ongeacht modus):
 //   1) geforceerd UIT zodra room_temp de bovengrens van de setpoint-slider bereikt
 //   2) geforceerd UIT bij onbetrouwbare temperatuurdata (room_temp_reliable == false)
+int plxC2F10(float c);   // v1.30: verderop gedefinieerd
+// v1.30: vorstbeveiliging. Laagste geldige temperatuur van alle sensoren; aan onder de grens,
+// uit als alle sensoren >= grens + FROST_OFF_DELTA. Zonder geldige sensor: niets doen.
+void updateFrost() {
+  float mn = NAN; const char* src = "";
+  for (int i = 0; i < ds_count; i++) {
+    if (ds_fail_streak[i] >= DS_FAIL_THRESHOLD) continue;
+    float t = temp_ds_arr[i];
+    if (t < -55.0f || t > 125.0f) continue;
+    if (isnan(mn) || t < mn) { mn = t; src = ds_nicknames[i]; }
+  }
+  if (dht_ever_valid && !isnan(temp_dht) && millis() - dht_last_valid_ms < DHT_FALLBACK_MAX_AGE_MS)
+    if (isnan(mn) || temp_dht < mn) { mn = temp_dht; src = "DHT22"; }
+  if (plxActive() && plxFresh() && !isnan(plx_t))
+    if (isnan(mn) || plx_t < mn) { mn = plx_t; src = "Proliphix"; }
+  frost_min_t = mn;
+  strlcpy(frost_src, src, sizeof(frost_src));
+  if (isnan(mn)) return;   // geen enkele geldige sensor: toestand ongemoeid
+  bool was = frost_active;
+  if (!frost_active && mn < (float)frost_lim) frost_active = true;
+  else if (frost_active && mn >= (float)frost_lim + FROST_OFF_DELTA) frost_active = false;
+  if (frost_active != was)
+    Serial.printf("[VORST] %s: laagste %.1f °C (%s), grens %d °C\n", frost_active ? "AAN" : "UIT", mn, frost_src, frost_lim);
+  if (!plxActive()) return;
+  // Proliphix: setpoint grens + 5 °C (minstens 5 °C); herhalen als het schema het terugzet (om de 10 min)
+  float target = max((float)frost_lim + 5.0f, 5.0f);
+  if (frost_active) {
+    bool low = !plxFresh() || isnan(plx_sp) || plx_sp < target - 0.3f;
+    if (low && plx_pend_sp10 == 0 && !plx_pend_sched && (!frost_plx_set || millis() - frost_plx_last > 600000UL)) {
+      plx_pend_sp10 = max(plxC2F10(target), 410);
+      plx_pend_tries = 0; plx_next_at = 0;
+      frost_plx_set = true; frost_plx_last = millis();
+      Serial.printf("[VORST] Proliphix-setpoint %.1f °C\n", target);
+    }
+  } else if (frost_plx_set) {
+    frost_plx_set = false;
+    plx_pend_sp10 = 0; plx_pend_hold = false; plx_pend_sched = true; plx_pend_tries = 0; plx_next_at = 0;
+    Serial.println("[VORST] Proliphix terug naar schema");
+  }
+}
+
 void updateHeatingLogic() {
   // v1.18: met Proliphix regelt die zelf; relais 1 blijft in rust, heating_on = "Proliphix verwarmt"
   // (zo blijven duty-cyclus, /json en de Sheet-kolom HEAT kloppen).
@@ -1065,6 +1121,7 @@ void updateHeatingLogic() {
 
   if (room_temp >= HEATING_SETPOINT_MAX) new_state = false;  // veiligheidsgrens
   if (!room_temp_reliable) new_state = false;                // geen betrouwbare data
+  if (frost_active) new_state = true;                        // v1.30: vorst gaat voor (ook zonder kamersensor, ook handmatig)
   if (!feat_heat) new_state = false;                         // v1.12: geen verwarming in dit huis
 
   if (new_state != heating_on) {
@@ -2357,6 +2414,8 @@ String getJSON() {
   // 3. andere temperaturen en klimaat: kelder, DHT22, vocht, dauwpunt
   snprintf(b, sizeof(b), ",\"E\":%s,\"e\":%s,\"f\":%s", E_s, e_s, f_s); out += b;
   if (dew_valid) { snprintf(b, sizeof(b), ",\"g\":%.1f", dew); out += b; } else out += ",\"g\":null";   // v1.24
+  out += frost_active ? ",\"fr\":1" : ",\"fr\":0";   // v1.30: vorstbeveiliging actief
+  if (!isnan(frost_min_t)) { snprintf(b, sizeof(b), ",\"frt\":%.1f", frost_min_t); out += b; } else out += ",\"frt\":null";
   // 4. sanitair warm water: boiler, SWW set, SWW pomp, SWW-aanvoer
   snprintf(b, sizeof(b), ",\"k\":%.1f,\"j\":%d,\"i\":%d,\"G\":%s", temp_boiler, boiler_setpoint, sww_on ? 1 : 0, G_s); out += b;
   // 5. energie (P1)
@@ -2411,6 +2470,7 @@ void loadConfigFromNVS() {
   heating_auto     = preferences.getBool("heat_auto", false);
   relay_manual     = preferences.getBool("relay_man", false);
   heat_min         = constrain(preferences.getInt("heat_min", 5), 2, 25);     // v1.8
+  frost_lim        = constrain(preferences.getInt("frost_lim", 2), 1, 10);    // v1.30
   sww_min          = constrain(preferences.getInt("sww_min", 10), 3, 50);     // v1.8
   heating_setpoint = constrain(preferences.getInt("heat_sp", 20), heat_min, 30);
   dew_margin       = constrain(preferences.getFloat("dew_margin", 2.0), -10.0f, 10.0f);
@@ -2589,7 +2649,7 @@ void handleLanding(AsyncWebServerRequest *request) {
   // "(-> X°)" tussen haakjes met spatie ervoor - live bijgewerkt tijdens het schuiven en
   // nadien gesynchroniseerd met de echte effectieve setpoint via /json.
   p->printf("<div class=\"card heat\"%s><div class=\"icring%s\" id=\"ic-heat\">&#128293;</div>"
-    "<div class=\"big\"><span id=\"v-rt\">%s</span><span class=\"soll\" id=\"v-heff-t\"> (&rarr; %d&deg;)</span></div>",
+    "<div class=\"big\"><span id=\"v-rt\">%s</span><span class=\"soll\" id=\"v-heff-t\"> (&rarr; %d&deg;)</span><span id=\"v-fr\" class=\"soll\"></span></div>",
     feat_heat ? "" : " style=\"display:none\"",   // v1.12
     heating_on ? " active" : "",
     plxActive() ? ((plxFresh() && !isnan(plx_t)) ? degComma(plx_t).c_str() : "n.v.t.")
@@ -2680,6 +2740,7 @@ void handleLanding(AsyncWebServerRequest *request) {
           "vp.textContent=tx;}"
         "var bp=document.getElementById('b-plx');if(bp)bp.style.display=(data.plx_ok&&data.plx_st==3)?'inline-block':'none';"
         "var ht=document.getElementById('v-heff-t');if(ht&&document.activeElement.id!=='sl-hsp')ht.textContent=' (→ '+Math.round(data.y)+'°)';"
+        "var fr=document.getElementById('v-fr');if(fr)fr.textContent=data.fr?' \u2744\uFE0F':'';"   // v1.30
         "var hs=document.getElementById('sl-hsp');if(hs&&document.activeElement.id!=='sl-hsp')hs.value=data.c;"
         "var ih=document.getElementById('ic-heat');if(ih)ih.className='icring'+(data.b?' active':'');"
         "var vb=document.getElementById('v-bt');if(vb)vb.textContent=data.k.toFixed(1).replace('.',',')+'°';"
@@ -2978,6 +3039,10 @@ void handleStatus(AsyncWebServerRequest *request) {
     // dauwpunt (uit de DHT22)
     p->printf("<tr><td class=\"label\">Dauwpunt<br><span style=\"font-size:11px;color:#888;\">uit DHT22</span></td><td class=\"value\" id=\"v-dp\">%s</td><td class=\"value\">&ndash;</td><td class=\"value\"></td></tr>",
       dew_valid ? (String(dew, 1) + " &deg;C").c_str() : (dew_enabled ? "onbekend &mdash; beveiliging gepauzeerd" : "n.v.t."));
+    // v1.30: vorstbeveiliging
+    p->printf("<tr><td class=\"label\">Vorstbeveiliging<br><span style=\"font-size:11px;color:#888;\">grens %d &deg;C, alle sensoren</span></td><td class=\"value\" colspan=\"3\" style=\"color:%s;\">%s%s</td></tr>",
+      frost_lim, frost_active ? "#1a6fd1" : "#2a9d2a", frost_active ? "&#10052;&#65039; ACTIEF &mdash; " : "rust &mdash; ",
+      isnan(frost_min_t) ? "geen geldige sensor" : (String("laagste ") + degComma(frost_min_t) + " (" + frost_src + ")").c_str());
     // melding
     if (plxActive())
       p->print("<tr><td class=\"label\">Melding</td><td class=\"value\" id=\"v-tm\" colspan=\"3\" style=\"color:#666;\">Verwarming via Proliphix &mdash; eigen sensoren enkel ter info</td></tr>");
@@ -3344,6 +3409,8 @@ void handleSettings(AsyncWebServerRequest *request) {
   p->printf("<tr><td class=\"label\">Hysterese SWW<br><span style=\"font-size:11px;color:#888;\">band rond boiler-setpoint</span></td><td class=\"control\"><input type=\"number\" name=\"hystsww\" step=\"0.5\" min=\"0.5\" max=\"15\" value=\"%.1f\" style=\"width:60px;\"> &deg;C</td></tr>", hyst_sww);
   p->printf("<tr><td class=\"label\">Minimum kamer-setpoint (bewakingsdrempel)<br><span style=\"font-size:11px;color:#888;\">2-25 &deg;C, standaard 5. Laagste setpoint dat de regeling aanhoudt; de schuiver begint hier</span></td>"
     "<td class=\"control\"><input type=\"number\" name=\"hmin\" min=\"2\" max=\"25\" value=\"%d\" style=\"width:60px;\"> &deg;C</td></tr>", heat_min);
+  p->printf("<tr><td class=\"label\">Vorstgrens (alle sensoren, altijd actief)<br><span style=\"font-size:11px;color:#888;\">1-10 &deg;C, standaard 2. Zakt &eacute;&eacute;n sensor eronder, dan verwarmen tot alle sensoren 1 &deg;C erboven zitten</span></td>"
+    "<td class=\"control\"><input type=\"number\" name=\"frlim\" min=\"1\" max=\"10\" value=\"%d\" style=\"width:60px;\"> &deg;C</td></tr>", frost_lim);   // v1.30
   p->printf("<tr><td class=\"label\">Minimum boiler-setpoint (bewakingsdrempel)<br><span style=\"font-size:11px;color:#888;\">3-50 &deg;C, standaard 10. Onder ongeveer 5 &deg;C bestaat vorstrisico voor de boiler</span></td>"
     "<td class=\"control\"><input type=\"number\" name=\"bmin\" min=\"3\" max=\"50\" value=\"%d\" style=\"width:60px;\"> &deg;C</td></tr>", sww_min);
   p->printf("<tr><td class=\"label\">LDR donker-drempel (donker onder deze waarde, 0-100)</td><td class=\"control\"><input type=\"number\" name=\"ldrdark\" min=\"0\" max=\"100\" value=\"%d\" style=\"width:60px;\"></td></tr>", LDR_DARK_THRESHOLD);
@@ -3535,6 +3602,10 @@ void handleSaveSettings(AsyncWebServerRequest *request) {
     heat_min = constrain(request->getParam("hmin")->value().toInt(), 2, 25);
     preferences.putInt("heat_min", heat_min);
     if (heating_setpoint < heat_min) { heating_setpoint = heat_min; preferences.putInt("heat_sp", heating_setpoint); }
+  }
+  if (request->hasParam("frlim")) {   // v1.30
+    frost_lim = constrain(request->getParam("frlim")->value().toInt(), 1, 10);
+    preferences.putInt("frost_lim", frost_lim);
   }
   if (request->hasParam("bmin")) {   // v1.8
     sww_min = constrain(request->getParam("bmin")->value().toInt(), 3, 50);
@@ -4394,6 +4465,7 @@ void loop() {
     last_sensor_read = millis();
     readAllSensors();
     setStage(STG_HEAT);
+    if (feat_heat) updateFrost();   // v1.30
     updateHeatingLogic();
     setStage(STG_SWW);
     updateSWWLogic();

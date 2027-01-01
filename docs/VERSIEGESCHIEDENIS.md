@@ -4,6 +4,14 @@ Sketch `ESP32-C6_VAKANTIEHUIZEN_CONTROLLER` en Apps Script `VAKANTIEHUIZEN_SHEET
 
 ## Sketch
 
+### v1.30 (1jan27) — vorstbeveiliging op alle sensoren
+- **Altijd actief**, niet uit te schakelen (de dauwpuntbeveiliging blijft wel vrij te kiezen). Grens in `/settings` ("Vorstgrens", 1–10 °C, standaard **2 °C**, NVS `frost_lim`).
+- Kijkt naar de **laagste geldige temperatuur** van alle DS18B20's (kamer, kelder, boiler, CV- en SWW-aanvoer), de DHT22 (als die < 5 min geleden mat) en de Proliphix. Sensoren die ontbreken tellen niet mee; zonder enige geldige sensor gebeurt er niets (oud veilig gedrag).
+- **Aan** zodra één sensor onder de grens zakt; **uit** zodra alle sensoren minstens **1 °C** boven de grens zitten (kleine band: zuinig, de overshoot doet de rest).
+- **Sjalay (relais 1):** verwarming aan, los van setpoint, automatisch/handmatig en dauwpunt, ook als de kamersensor ontbreekt.
+- **Ysermonde (Proliphix):** setpoint grens + 5 °C (minstens 5 °C) naar de Proliphix; als zijn schema het terugzet, om de 10 min opnieuw. Na de vorst: terug naar schema.
+- Zichtbaar: ❄️ naast de temperatuur op de landingspagina, rij "Vorstbeveiliging" in `/advanced` (laagste temperatuur + sensor), `/json` `fr` (0/1) en `frt` (laagste °C). De Sheet verandert niet.
+
 ### v1.29 (18dec26) — verbruik per dag echt bewaard
 - Fout uit v1.25: `p1DayTick()` schreef met de globale `preferences` terwijl die gesloten was (de sketch opent NVS per gebruik met begin/end). De schrijfacties mislukten zonder melding: na een herstart begon "vandaag" opnieuw op 0 en was "gisteren" weg. Nu met een eigen `Preferences` + begin/end, zoals de herstartteller van de Proliphix. Gezien doordat `en_*` ontbrak in de config-export.
 

@@ -64,9 +64,10 @@ Repo **FidelDworp/VAKANTIEHUIZEN** (vroeger SJALAY-YSERMONDE): één ESP32-C6-sk
 | **v1.27** | Fix: begintijd volgend schemablok werd afgekapt (0:13 i.p.v. 23:00) | 18/12 geschreven; OTA + test |
 | **v1.28** | Symbolen in `/advanced` (weekschema, groepstitels, bed, pixel 0-modus) | 18/12 geschreven; OTA + test |
 | **v1.29** | Fix: verbruik per dag in NVS bewaren (begin/end) | 18/12 geschreven; OTA; controle: `en_day` e.a. in de config-export |
-| v1.30 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
-| v1.31 | SCD41: CO2 tonen en loggen (key `H`) | later |
-| v1.32 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.31 |
+| **v1.30** | **Vorstbeveiliging op alle sensoren**, altijd actief: grens in `/settings` (standaard 2 °C), aan onder de grens, uit als alle sensoren ≥ grens + 1 °C; relais 1 of Proliphix-setpoint | 1/1/2027 geschreven; OTA beide huizen; test |
+| v1.31 | OTA-controle op de juiste sketch (herkenningstekst in de bin), ook in de ROOM-sketch | na GO |
+| v1.32 | SCD41: CO2 tonen en loggen (key `H`) | later |
+| v1.33 | SCD41 als reserve voor vocht/dauwpunt (key `I`) | na v1.32 |
 | later | Watermeter Ysermonde (`wa`–`wc`) | methode nog te bekijken |
 
 ## 3b. Plan config-export (beslist 28/11)
